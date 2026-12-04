@@ -1,0 +1,58 @@
+/**
+ * Layout for the manager's own elements. Colours, fonts and radii come from the app's theme tokens, so the page
+ * follows the user's theme; every class is prefixed `oxm-`.
+ */
+export const styles = `
+.oxm-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.oxm-name { font-weight: 530; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.oxm-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.oxm-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.oxm-mono { font-family: var(--v2-font-family-mono, ui-monospace, monospace); font-size: 11.5px; overflow-wrap: anywhere; }
+.oxm-muted { color: var(--v2-text-text-muted, #aeaeae); font-size: 12px; }
+.oxm-muted[data-tone="warn"] { color: var(--v2-state-fg-warning, #f59e0b); }
+.oxm-error { color: var(--v2-state-fg-danger, #f87171); font-size: 12px; overflow-wrap: anywhere; }
+.oxm-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.oxm-spacer { flex: 1; }
+.oxm-empty { display: flex; justify-content: center; padding: 14px 12px; color: var(--v2-text-text-muted, #aeaeae); font-size: 12.5px; }
+.oxm-empty[data-tone="danger"] { color: var(--v2-state-fg-danger, #f87171); }
+.oxm-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px 0; min-height: 28px; }
+
+.oxm-pill, .oxm-badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; height: 18px; border-radius: 5px;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+  background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14));
+  color: var(--v2-text-text-muted, #aeaeae);
+}
+.oxm-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+.oxm-pill[data-status="active"] { color: var(--v2-state-fg-success, #4ade80); }
+.oxm-pill[data-status="failed"] { color: var(--v2-state-fg-danger, #f87171); }
+.oxm-pill[data-status="disabled"] { color: var(--v2-text-text-faint, #777777); }
+.oxm-pill[data-status="missing"], .oxm-pill[data-status="unknown"] { color: var(--v2-state-fg-warning, #f59e0b); }
+.oxm-badge[data-pin="auto"], .oxm-badge[data-gen="v1"], .oxm-badge[data-health="warn"] { color: var(--v2-state-fg-warning, #f59e0b); }
+.oxm-badge[data-health="danger"] { color: var(--v2-state-fg-danger, #f87171); }
+.oxm-badge[data-tone="info"] { color: var(--v2-state-fg-info, #60a5fa); }
+.oxm-badge[data-tone="success"], .oxm-badge[data-health="ok"] { color: var(--v2-state-fg-success, #4ade80); }
+
+.oxm-banner {
+  margin: 0 0 8px; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; overflow-wrap: anywhere;
+  border: 0.5px solid var(--v2-border-border-muted, rgba(127, 127, 127, 0.2));
+  background: var(--v2-background-bg-base, transparent);
+}
+.oxm-banner[data-tone="warn"] { color: var(--v2-state-fg-warning, #f59e0b); }
+.oxm-banner[data-tone="danger"] { color: var(--v2-state-fg-danger, #f87171); }
+
+.oxm-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; }
+.oxm-search { flex: 1 1 160px; min-width: 140px; max-width: 280px; }
+
+.oxm-detail { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.oxm-detail-head { display: flex; flex-direction: column; gap: 8px; }
+.oxm-detail-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.oxm-verdict { font-size: 12px; color: var(--v2-state-fg-success, #4ade80); }
+.oxm-verdict[data-verdict="range"], .oxm-verdict[data-verdict="unknown"] { color: var(--v2-state-fg-warning, #f59e0b); }
+.oxm-verdict[data-verdict="incompatible"] { color: var(--v2-state-fg-danger, #f87171); }
+.oxm-readme {
+  border-top: 0.5px solid var(--v2-border-border-muted, rgba(127, 127, 127, 0.2)); padding-top: 10px;
+  overflow-wrap: anywhere;
+}
+.oxm-readme img { max-width: 100%; }
+`

@@ -1,0 +1,119 @@
+# OpenCode Extension Manager
+
+An extension manager for OpenCode V2 Desktop (2.4.4 or later). It appears in **Settings → Extension manager** and
+lets you:
+
+- discover plugins through OpenDock's catalogue or npm search, filtered by compatibility, category and sort order;
+- read a package's details: per-version compatibility, health, links and its README;
+- install an exact version, change version, update, remove, and enable or disable a plugin;
+- see each configured plugin's actual runtime status (active, failed, disabled, missing or unknown).
+
+It brings together the best parts of
+[lay-wang/opencode-plugin-market](https://github.com/lay-wang/opencode-plugin-market) and
+[meiyx7/opencode-plugin-hub](https://github.com/meiyx7/opencode-plugin-hub). Both are MIT-licensed; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Safety model
+
+- **Nothing runs without your confirmation.** Every install, version change, update and removal opens a confirm
+  dialog that names the exact package and version first. Searching, reading details and checking for updates are
+  read-only, and none of them installs or loads code.
+- **No automatic updates.** "Check for updates" only reports. Each update is a separate action that you confirm,
+  and "Update all" confirms the whole list once and then applies the updates one at a time.
+- **Exact pins stay exact.** A new install is added as `name@<exact version>`. Updating an exact pin moves it to
+  another exact version. Entries without a pin are updated through the server's own update route.
+- **Local references are respected.** A local plugin (a `file://` URL or a path) is never rewritten. Removing one
+  removes only its config entry, never its directory.
+- **Official mechanisms only.** The manager uses `opencode plugin add|remove`, the server's `/api/plugin`,
+  `/api/plugin/check` and `/api/plugin/update` routes, and the documented `-<id>` disable directive in your config.
+  Config edits change a single JSONC node, keep comments and formatting, are atomic, and are refused if the file
+  changed since it was read.
+- **Honest status.** Each change reports three stages: the command, the config and the runtime. If the server has
+  not confirmed a change, the runtime stage shows "unconfirmed", never success. A failed version change offers
+  Revert.
+- **It protects itself.** The manager will not remove or disable itself.
+
+## Install
+
+The manager is a V2 plugin with a server part (`src/server.ts`, which only claims the `extension-manager` id) and a
+prebuilt Desktop GUI (`dist/gui-experimental.cjs`).
+
+### As a local plugin
+
+1. Clone the repository.
+2. Add its folder to your OpenCode config:
+
+   ```json
+   { "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
+   ```
+
+3. Restart OpenCode Desktop.
+
+The bundle is tracked in Git, so no build is needed to run it.
+
+### From npm
+
+The package has not been published yet. Once it is, install it with:
+
+```powershell
+opencode plugin add opencode-extension-manager@0.1.0
+```
+
+### Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `registry` | `https://registry.npmjs.org` | npm registry used for search, details and READMEs (http or https URL). |
+
+## Catalogue sources
+
+| Source | Used for | Notes |
+| --- | --- | --- |
+| OpenDock MCP (`https://www.opendock.net/api/mcp`) | Default search, categories, health, compatibility | Uses the documented `search_plugins`, `get_plugin` and `list_categories` tools. The obsolete `plugins-index.json` endpoint is not used. |
+| npm registry | npm search, versions, manifests, READMEs | Compatibility comes from each package's manifest: a dependency on `@opencode/plugin` means V2, `@opencode-ai/plugin` means V1, and a `./gui-experimental` export means it has a Desktop GUI. |
+
+Caching:
+
+- Answers are cached in memory and in `<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`, and
+  served fresh for 6 hours.
+- If a refresh fails, a cached answer up to 7 days old is shown, marked stale, with the reason.
+- If OpenDock cannot be reached and nothing is cached, npm search answers instead, marked as a fallback.
+- The provenance line under the results shows which of these applies.
+
+## Localisation
+
+The interface uses English by default. A partial Simplified Chinese catalogue (`zh`) is included, and missing
+keys fall back to English. To add a language, add a catalogue to `src/i18n.ts` and rebuild.
+
+## Development
+
+```powershell
+npm install
+```
+
+```powershell
+bun run check
+```
+
+`check` runs `tsc --noEmit`, `bun test` (unit tests with a mock OpenDock MCP server, a fake CLI and a fake runtime
+on real temporary configs) and `vite build`, which writes `dist/gui-experimental.cjs`. Commit the rebuilt bundle
+together with any GUI change.
+
+[docs/architecture.md](docs/architecture.md) describes the design. [docs/qualification.md](docs/qualification.md)
+records the checks run against a real, isolated OpenCode 2.4.4 server and Desktop.
+
+## Known limitations
+
+- Messages produced in the main process (mutation results, catalogue errors) are English only. The page's own
+  labels are localised.
+- The server loads its plugin list lazily. Right after Desktop starts, statuses can read "unknown" until the first
+  list arrives. Use the refresh button to update them.
+- A fresh npm install takes the server about 40–50 s to load. The manager waits up to 150 s before reporting the
+  runtime stage as unconfirmed.
+- Enable and disable need the plugin's runtime id. The manager records each id while the plugin is loaded. If a
+  plugin has never loaded in the current configuration, its switch stays disabled with an explanation.
+- Tested on Windows with OpenCode 2.4.4 only.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

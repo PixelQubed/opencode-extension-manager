@@ -1,0 +1,209 @@
+/**
+ * Package details: versions with a compatibility verdict each, links, health and the README; install or switch to
+ * the selected version after an explicit confirmation every time.
+ */
+import { For, Show, createMemo, createSignal, onMount } from "solid-js"
+import type { Context } from "@opencode/plugin/gui"
+import type { InstalledEntry, PackageDetail } from "../types"
+import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
+import type { Model } from "./model"
+
+export function openDetail(ctx: Context, model: Model, name: string, entry: InstalledEntry | undefined) {
+  ctx.dialogs.open((dialog) => <DetailDialog ctx={ctx} model={model} name={name} entry={entry} onClose={() => dialog.close()} />)
+}
+
+function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: InstalledEntry | undefined; onClose: () => void }) {
+  const { ctx, model } = props
+  const ui = ctx.ui
+  const t = ctx.t
+  const locale = () => ctx.locale.locale()
+  const opencode = () => model.state()?.opencodeVersion ?? ""
+  const [detail, setDetail] = createSignal<PackageDetail>()
+  const [failure, setFailure] = createSignal("")
+  const [version, setVersion] = createSignal("")
+  const [loading, setLoading] = createSignal(false)
+
+  // The live entry, so a change made from this dialog shows at once.
+  const entry = createMemo(() => {
+    const initial = props.entry
+    if (!initial) return model.state()?.entries.find((candidate) => candidate.kind === "npm" && candidate.name.toLowerCase() === props.name.toLowerCase())
+    return model.state()?.entries.find((candidate) => candidate.key === initial.key) ?? initial
+  })
+
+  async function load(refresh = false) {
+    setLoading(true)
+    try {
+      const next = (await model.bridge.detail({ name: props.name, refresh })) as unknown as PackageDetail
+      setDetail(next)
+      setFailure("")
+      if (!version() || !next.versions.some((candidate) => candidate.version === version())) setVersion(defaultVersion(next, entry()?.configured ?? ""))
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setLoading(false)
+    }
+  }
+  onMount(() => void load())
+
+  const selected = () => detail()?.versions.find((candidate) => candidate.version === version())
+  const isCurrent = () => Boolean(entry() && entry()!.configured === version())
+  const options = () =>
+    (detail()?.versions ?? []).map((candidate) => {
+      const tags: string[] = []
+      if (candidate.version === detail()!.latest) tags.push(t("detail.latest"))
+      if (candidate.version === entry()?.configured) tags.push(t("detail.current"))
+      if (candidate.deprecated) tags.push(t("detail.deprecated"))
+      if (candidate.compatibility.verdict === "range" || candidate.compatibility.verdict === "incompatible") tags.push("⚠")
+      return { value: candidate.version, label: tags.length ? `${candidate.version} — ${tags.join(", ")}` : candidate.version }
+    })
+
+  async function install() {
+    const chosen = selected()
+    if (!chosen) return
+    const warnings = installWarnings(t, chosen, opencode())
+    const confirmed = await ctx.dialogs.confirm({
+      title: t("install.title", { name: props.name, version: chosen.version }),
+      description: [t("install.description", { version: chosen.version }), ...warnings].join("\n\n"),
+      confirm: t("install.confirm"),
+      danger: chosen.compatibility.verdict === "incompatible" || chosen.compatibility.verdict === "range",
+    })
+    if (!confirmed) return
+    const result = await model.mutate(t("detail.install", { version: chosen.version }), (bridge) => bridge.install({ name: props.name, version: chosen.version }))
+    if (result?.ok) props.onClose()
+  }
+
+  async function switchVersion() {
+    const chosen = selected()
+    const current = entry()
+    if (!chosen || !current) return
+    const to = `${current.name}@${chosen.version}`
+    const warnings = installWarnings(t, chosen, opencode())
+    const confirmed = await ctx.dialogs.confirm({
+      title: t("switch.title", { name: current.name, version: chosen.version }),
+      description: [t("switch.description", { from: current.spec, to }), t("update.description"), ...warnings].join("\n\n"),
+      confirm: t("switch.confirm"),
+      danger: chosen.compatibility.verdict === "incompatible" || chosen.compatibility.verdict === "range",
+    })
+    if (!confirmed) return
+    const result = await model.mutate(t("detail.switch", { version: chosen.version }), (bridge) => bridge.setVersion({ key: current.key, spec: current.spec, version: chosen.version }))
+    if (result?.ok) props.onClose()
+  }
+
+  const links = () => {
+    const current = detail()
+    if (!current) return []
+    return [
+      { label: t("detail.npm"), url: current.npm, icon: "cube" as const },
+      { label: t("detail.repository"), url: current.repository, icon: "github" as const },
+      { label: t("detail.homepage"), url: current.homepage, icon: "globe" as const },
+      { label: t("detail.opendock"), url: current.page, icon: "extensions" as const },
+    ].filter((link) => /^https?:\/\//.test(link.url))
+  }
+
+  const action = () => {
+    const current = entry()
+    if (!detail() || !selected()) return undefined
+    if (!current) {
+      return (
+        <ui.Button variant="contrast" icon="download" busy={Boolean(model.busy())} disabled={Boolean(model.busy()) || !model.state()?.cli.available} onClick={() => void install()}>
+          {t("detail.install", { version: version() })}
+        </ui.Button>
+      )
+    }
+    if (current.kind !== "npm") return undefined
+    return (
+      <ui.Button variant="contrast" busy={Boolean(model.busy())} disabled={Boolean(model.busy()) || isCurrent()} onClick={() => void switchVersion()}>
+        {t("detail.switch", { version: version() })}
+      </ui.Button>
+    )
+  }
+
+  return (
+    <ui.Dialog
+      title={detail()?.title || props.name}
+      description={detail()?.description}
+      size="x-large"
+      footer={
+        <>
+          <ui.Button variant="ghost" onClick={props.onClose}>
+            {t("close")}
+          </ui.Button>
+          {action()}
+        </>
+      }
+    >
+      <div class="oxm-detail">
+        <Show when={detail()} fallback={<div class="oxm-empty">{failure() ? <span class="oxm-error">{failure()}</span> : <ui.Loader size="large" />}</div>}>
+          {(current) => (
+            <>
+              <div class="oxm-detail-head">
+                <div class="oxm-detail-row">
+                  <span class="oxm-mono">{current().name}</span>
+                  <Show when={entry()}>
+                    <span class="oxm-badge" data-tone="success">{t("detail.configuredAs", { spec: entry()!.spec })}</span>
+                  </Show>
+                  <Show when={current().health !== "unknown"}>
+                    <span class="oxm-badge" data-health={current().health} title={current().healthReasons.join("\n") || undefined}>
+                      {t(`health.${current().health}`)}
+                    </span>
+                  </Show>
+                  <span class="oxm-spacer" />
+                  <For each={links()}>
+                    {(link) => (
+                      <ui.Button size="small" variant="ghost" icon={link.icon} onClick={() => ctx.system.openExternal(link.url)}>
+                        {link.label}
+                      </ui.Button>
+                    )}
+                  </For>
+                  <ui.Tooltip value={t("refresh")}>
+                    <ui.IconButton icon="refresh" size="small" label={t("refresh")} busy={loading()} onClick={() => void load(true)} />
+                  </ui.Tooltip>
+                </div>
+                <Show when={current().error}>
+                  <div class="oxm-banner" data-tone="danger">{t("detail.npmFailed", { error: current().error })}</div>
+                </Show>
+                <Show when={entry() && entry()!.kind !== "npm"}>
+                  <div class="oxm-banner">{t("detail.notNpm")}</div>
+                </Show>
+                <Show when={current().versions.length > 0}>
+                  <div class="oxm-detail-row">
+                    <span class="oxm-muted">{t("detail.version")}</span>
+                    <ui.Select label={t("detail.version")} value={version()} options={options()} onChange={setVersion} placement="bottom-start" />
+                    <Show when={selected()}>
+                      {(chosen) => (
+                        <span class="oxm-verdict" data-verdict={chosen().compatibility.verdict}>
+                          {verdictText(t, chosen().compatibility, model.state()?.opencodeVersion ?? "")}
+                          {chosen().compatibility.desktop ? ` · ${t("desktop")}` : ""}
+                          {chosen().published ? ` · ${t("detail.published", { when: shortDate(chosen().published, locale()) })}` : ""}
+                        </span>
+                      )}
+                    </Show>
+                  </div>
+                  <Show when={selected()?.deprecated}>
+                    <div class="oxm-banner" data-tone="warn">{t("install.warning.deprecated", { reason: selected()!.deprecated })}</div>
+                  </Show>
+                </Show>
+                <div class="oxm-detail-row oxm-muted">
+                  <Show when={current().license}>
+                    <span>{t("detail.license", { license: current().license })}</span>
+                  </Show>
+                  <Show when={current().maintainers.length > 0}>
+                    <span>{t("detail.maintainers", { names: current().maintainers.slice(0, 5).join(", ") })}</span>
+                  </Show>
+                </div>
+              </div>
+              <div class="oxm-readme">
+                <Show when={current().readme} fallback={<div class="oxm-empty">{t("detail.noReadme")}</div>}>
+                  <ui.Markdown text={current().readme} />
+                  <Show when={current().readmeTruncated}>
+                    <div class="oxm-muted">{t("detail.readmeTruncated")}</div>
+                  </Show>
+                </Show>
+              </div>
+            </>
+          )}
+        </Show>
+      </div>
+    </ui.Dialog>
+  )
+}
