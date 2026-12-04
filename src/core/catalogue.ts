@@ -7,12 +7,15 @@
  * - npm results get their compatibility from each package's latest manifest, so the compatibility filter works on
  *   both sources.
  * - Concurrent identical requests share one network call.
+ * - Added sources (manifests and repositories) are read whole, cached per source and address, and searched here.
+ *   One source failing never hides the others: the merged view says which source failed and why.
  */
-import type { CatalogueItem, Category, PackageDetail, Provenance, SearchInput, SearchResult } from "../types"
+import type { CatalogueItem, Category, PackageDetail, Provenance, SearchInput, SearchResult, SourceStatus } from "../types"
 import { fromCatalogue, fromManifest, merge } from "./compat"
-import { SourceError, describe } from "./http"
+import { type Fetch, SourceError, describe } from "./http"
 import type { NpmClient, Packument } from "./npm"
 import type { OpenDockClient, OpenDockPlugin } from "./opendock"
+import { BUILTIN_SOURCES, type SourceConfig, type SourceListing, matches, mergeListings, readSource } from "./sources"
 
 export interface CacheRecord {
   readonly at: number
@@ -37,6 +40,17 @@ export interface CatalogueOptions {
   readonly keepMs?: number
   readonly maxEntries?: number
   readonly now?: () => number
+  /** Used to read added sources. */
+  readonly fetch?: Fetch
+}
+
+/** What the last read of a source found; kept in memory, so a restart shows cached counts without errors. */
+interface LastRead {
+  readonly count?: number
+  readonly skipped?: number
+  readonly fetchedAt: number
+  readonly stale: boolean
+  readonly error: string
 }
 
 interface Cached<T> {
@@ -55,6 +69,8 @@ export class Catalogue {
   private readonly keep: number
   private readonly max: number
   private readonly now: () => number
+  private readonly fetchImpl: Fetch
+  private readonly reads = new Map<string, LastRead>()
 
   constructor(
     private readonly opendock: OpenDockClient,
@@ -66,6 +82,7 @@ export class Catalogue {
     this.keep = options.keepMs ?? 7 * 24 * HOUR
     this.max = options.maxEntries ?? 400
     this.now = options.now ?? Date.now
+    this.fetchImpl = options.fetch ?? fetch
   }
 
   private async table(): Promise<Record<string, CacheRecord>> {
@@ -144,9 +161,156 @@ export class Catalogue {
     return this.npm.latestManifest(name)
   }
 
-  async search(input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
+  /**
+   * Searches one source by id, or every enabled source with `all`. `sources` is the owner's list; without it only
+   * the built-in sources are known.
+   */
+  async search(input: SearchInput, opencodeVersion: string, sources: readonly SourceConfig[] = BUILTIN_SOURCES): Promise<SearchResult> {
+    if (input.source === "all") return this.searchAll(input, opencodeVersion, sources)
+    const source = sources.find((candidate) => candidate.id === input.source)
+    if (!source) throw new SourceError(input.source, "not-found", `There is no source "${input.source}". It may have been removed.`)
+    if (!source.enabled) throw new SourceError(source.label, "invalid", `${source.label} is disabled. Enable it under Sources to search it.`)
+    const result = await this.searchOne(source, input, opencodeVersion)
+    this.note(source.id, result)
+    return result
+  }
+
+  private note(id: string, result: SearchResult): void {
+    const previous = this.reads.get(id)
+    this.reads.set(id, {
+      count: id === "opendock" || id === "npm" ? previous?.count : result.total,
+      skipped: previous?.skipped,
+      fetchedAt: result.provenance.fetchedAt,
+      stale: result.provenance.stale,
+      error: result.provenance.error,
+    })
+  }
+
+  private async searchOne(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
+    if (source.kind === "opendock") return this.searchOpenDock(input, opencodeVersion)
+    if (source.kind === "npm") return this.npmSearch(input, opencodeVersion, Boolean(input.refresh))
+    return this.searchListing(source, input, opencodeVersion)
+  }
+
+  /** Every enabled source, merged; a failing source is reported in `bySource` and the rest still answer. */
+  private async searchAll(input: SearchInput, opencodeVersion: string, sources: readonly SourceConfig[]): Promise<SearchResult> {
+    const enabled = sources.filter((source) => source.enabled)
+    const settled = await Promise.allSettled(enabled.map((source) => this.searchOne(source, { ...input, source: source.id }, opencodeVersion)))
+    const lists: CatalogueItem[][] = []
+    const bySource: SourceStatus[] = []
+    let categories: readonly Category[] = []
+    let fetchedAt = 0
+    let stale = false
+    settled.forEach((outcome, index) => {
+      const source = enabled[index]!
+      if (outcome.status === "fulfilled") {
+        this.note(source.id, outcome.value)
+        // OpenDock answered with its npm fallback: npm is searched in its own right when enabled.
+        const duplicate = outcome.value.provenance.fallback && enabled.some((other) => other.kind === "npm")
+        if (!duplicate) lists.push(outcome.value.items.map((item) => ({ ...item, sources: item.sources ?? [{ id: source.id, label: source.label, version: item.version ?? "" }] })))
+        if (source.kind === "opendock") categories = outcome.value.categories
+        fetchedAt = Math.max(fetchedAt, outcome.value.provenance.fetchedAt)
+        stale ||= outcome.value.provenance.stale
+        bySource.push(this.statusOf(source))
+      } else {
+        const error = describe(outcome.reason)
+        const previous = this.reads.get(source.id)
+        this.reads.set(source.id, { ...previous, fetchedAt: previous?.fetchedAt ?? 0, stale: true, error })
+        bySource.push(this.statusOf(source))
+      }
+    })
+    const items = mergeListings(lists)
+    const failed = bySource.filter((status) => status.error)
+    const error = failed.length > 0 ? failed.map((status) => `${status.label}: ${status.error}`).join(" ") : ""
+    if (lists.length === 0 && enabled.length > 0) throw new SourceError("Sources", "offline", `No source answered. ${error}`)
+    return {
+      items,
+      total: items.length,
+      categories: [...categories],
+      provenance: { source: "all", fetchedAt, stale, fallback: false, error },
+      bySource,
+    }
+  }
+
+  /** The status of each source as last read; reads nothing. */
+  status(sources: readonly SourceConfig[]): SourceStatus[] {
+    return sources.map((source) => this.statusOf(source))
+  }
+
+  private statusOf(source: SourceConfig): SourceStatus {
+    const read = this.reads.get(source.id)
+    return {
+      id: source.id,
+      kind: source.kind,
+      label: source.label,
+      url: source.url,
+      enabled: source.enabled,
+      builtin: source.builtin,
+      count: read?.count,
+      skipped: read?.skipped,
+      fetchedAt: read?.fetchedAt ?? 0,
+      stale: read?.stale ?? false,
+      error: read?.error ?? "",
+    }
+  }
+
+  /** The cache key of an added source: by id and address, so editing the address never serves the old listing. */
+  private listingKey(source: SourceConfig): string {
+    return `source:${source.id}:${source.url}`
+  }
+
+  /** Reads an added source (cached); records its count, skipped entries and any failure. */
+  async listing(source: SourceConfig, refresh: boolean): Promise<{ listing: SourceListing; at: number; stale: boolean; error: string }> {
+    try {
+      const result = await this.cached(this.listingKey(source), this.fresh, refresh, () => readSource(source, this.fetchImpl))
+      this.reads.set(source.id, { count: result.value.plugins.length, skipped: result.value.skipped, fetchedAt: result.at, stale: result.stale, error: result.error })
+      return { listing: result.value, at: result.at, stale: result.stale, error: result.error }
+    } catch (error) {
+      const previous = this.reads.get(source.id)
+      this.reads.set(source.id, { ...previous, fetchedAt: previous?.fetchedAt ?? 0, stale: true, error: describe(error) })
+      throw error
+    }
+  }
+
+  /** Reads a source again now and returns its status; a failure is in the status, not thrown. */
+  async refreshSource(source: SourceConfig): Promise<SourceStatus> {
+    if (source.builtin) {
+      await this.search({ query: "", source: source.id, refresh: true }, "", [{ ...source, enabled: true }]).catch(() => undefined)
+    } else {
+      await this.listing(source, true).catch(() => undefined)
+    }
+    return this.statusOf(source)
+  }
+
+  /** Forgets a removed or re-addressed source's cached listing and status. */
+  async forget(source: SourceConfig): Promise<void> {
+    const table = await this.table()
+    delete table[this.listingKey(source)]
+    this.reads.delete(source.id)
+    await this.persist()
+  }
+
+  private async searchListing(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
+    const read = await this.listing(source, Boolean(input.refresh))
+    let items = read.listing.plugins.map((plugin) => plugin.item).filter((item) => matches(item, input.query))
+    if (input.category) items = items.filter((item) => item.categoryLabel.toLowerCase() === input.category!.toLowerCase())
+    // npm entries learn their compatibility from npm, as npm search results do; Git entries stay unknown.
+    const npmItems = await this.enrich(items.filter((item) => !item.git), opencodeVersion)
+    const byName = new Map(npmItems.map((item) => [item.name, item]))
+    items = items.map((item) => byName.get(item.name) ?? item)
+    if (input.generation === "v2") items = items.filter((item) => item.generation === "v2" || item.generation === "both")
+    if (input.generation === "desktop") items = items.filter((item) => item.desktop)
+    return {
+      items,
+      total: items.length,
+      categories: [],
+      provenance: { source: source.id, fetchedAt: read.at, stale: read.stale, fallback: false, error: read.error },
+    }
+  }
+
+  private async searchOpenDock(input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
     const refresh = Boolean(input.refresh)
-    if (input.source === "opendock") {
+    {
       try {
         const args = {
           query: input.query.trim() || undefined,
@@ -169,7 +333,6 @@ export class Catalogue {
         return { ...fallback, provenance: { ...fallback.provenance, fallback: true, error: describe(error) } }
       }
     }
-    return this.npmSearch(input, opencodeVersion, refresh)
   }
 
   private async npmSearch(input: SearchInput, opencodeVersion: string, refresh: boolean): Promise<SearchResult> {

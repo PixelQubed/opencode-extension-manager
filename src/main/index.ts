@@ -15,7 +15,8 @@ import { Schema } from "effect"
 import { Catalogue, type CacheRecord, type CacheStore } from "../core/catalogue"
 import { NPM_REGISTRY, NpmClient } from "../core/npm"
 import { OpenDockClient } from "../core/opendock"
-import type { SearchInput } from "../types"
+import { type SourceConfig, addSource, pinGitSpec, removeSource, resolveCommit, updateSource, withBuiltins } from "../core/sources"
+import type { SearchInput, SourceEdited } from "../types"
 import { Manager as ManagerIpc } from "../contract"
 import { Cli } from "./cli"
 import { configDir } from "./config"
@@ -78,6 +79,32 @@ export function main(ctx: MainContext): void {
     initial: {},
   })
   const flags = ctx.storage.store("autoUpdate", { schema: Schema.Record(Schema.String, Schema.Boolean), initial: {} })
+  // Only the list is stored: an address, a label and whether it is on. No credentials, no listing.
+  const stored = ctx.storage.store("sources", {
+    schema: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        kind: Schema.Literals(["opendock", "npm", "manifest", "git"]),
+        label: Schema.String,
+        url: Schema.String,
+        enabled: Schema.Boolean,
+        builtin: Schema.Boolean,
+        addedAt: Schema.Number,
+      }),
+    ),
+    initial: [],
+  })
+  const sources = (): SourceConfig[] => withBuiltins(stored.value as readonly SourceConfig[])
+  const editSources = async (name: string, edit: ReturnType<typeof addSource>, forget?: SourceConfig): Promise<SourceEdited> => {
+    if (!edit.ok) {
+      ctx.log.write("warn", "extension manager source change refused", { method: name, error: edit.error })
+      return { ok: false, error: edit.error, sources: catalogue.status(sources()) }
+    }
+    if (forget) await catalogue.forget(forget)
+    stored.set(edit.sources)
+    ctx.log.write("info", "extension manager source change", { method: name, id: edit.source.id, kind: edit.source.kind })
+    return { ok: true, error: "", sources: catalogue.status(sources()) }
+  }
   const runtime = new Runtime(() => ctx.serverEndpoints.get("sidecar"))
   const events = new Map<string, number>()
   const log = (level: "info" | "warn" | "error", message: string, data?: Record<string, unknown>) => ctx.log.write(level, message, data ?? {})
@@ -167,7 +194,7 @@ export function main(ctx: MainContext): void {
     snapshot: (input) => logged("snapshot", async () => json(await manager.state(input.scope ?? ""))),
     projects: () => logged("projects", async () => json(await runtime.projects())),
     checkUpdates: (input) => logged("checkUpdates", async () => json(await manager.checkUpdates(input.refresh))),
-    search: (input) => logged("search", async () => json(await catalogue.search(input as SearchInput, ctx.cli.version))),
+    search: (input) => logged("search", async () => json(await catalogue.search(input as SearchInput, ctx.cli.version, sources()))),
     detail: (input) => logged("detail", async () => json(await catalogue.detail(input.name, ctx.cli.version, input.refresh))),
     install: (input) => mutation("install", () => manager.install(input.name, input.version)),
     remove: (input) => mutation("remove", () => manager.remove(input.key, input.spec)),
@@ -185,5 +212,32 @@ export function main(ctx: MainContext): void {
     setOptions: (input) => mutation("setOptions", () => manager.setOptions(input.key, input.spec, input.value, input.base)),
     restart: (input) => logged("restart", async () => json(await restart.request(input.reason, input.whenIdle, input.server))),
     cancelRestart: () => logged("cancelRestart", async () => json(restart.cancel())),
+    sources: () => logged("sources", async () => json(catalogue.status(sources()))),
+    addSource: (input) => logged("addSource", async () => json(await editSources("addSource", addSource(stored.value as readonly SourceConfig[], input, Date.now())))),
+    updateSource: (input) =>
+      logged("updateSource", async () => {
+        const before = sources().find((source) => source.id === input.id)
+        const edit = updateSource(stored.value as readonly SourceConfig[], input.id, input)
+        // A new address must never serve the old address's listing.
+        const forget = edit.ok && before && before.url !== edit.source.url ? before : undefined
+        return json(await editSources("updateSource", edit, forget))
+      }),
+    removeSource: (input) =>
+      logged("removeSource", async () => {
+        const edit = removeSource(stored.value as readonly SourceConfig[], input.id)
+        return json(await editSources("removeSource", edit, edit.ok ? edit.source : undefined))
+      }),
+    refreshSource: (input) =>
+      logged("refreshSource", async () => {
+        const source = sources().find((candidate) => candidate.id === input.id)
+        if (!source) throw new Error("That source no longer exists.")
+        return json(await catalogue.refreshSource(source))
+      }),
+    pinGit: (input) =>
+      logged("pinGit", async () => {
+        const commit = await resolveCommit(input.spec)
+        return json({ spec: input.spec, commit, pinned: commit ? pinGitSpec(input.spec, commit) : "" })
+      }),
+    installGit: (input) => mutation("installGit", () => manager.installGit(input.spec)),
   })
 }

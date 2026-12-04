@@ -1,0 +1,129 @@
+# Plugin sources
+
+Discover searches **sources**. Open **Sources…** under Discover to see them, add your own, or switch them off.
+
+| Kind | What it is | Added by |
+| --- | --- | --- |
+| OpenDock | The OpenDock catalogue, read through its MCP interface | Built in; can be disabled |
+| npm | npm registry search for OpenCode plugins | Built in; can be disabled |
+| Manifest | A JSON catalogue file at an `https://` address | You |
+| Git | A GitHub or GitLab repository | You |
+
+**All sources** searches every enabled source and merges the results (see [Merging](#merging)).
+
+## What adding a source does, and does not do
+
+Adding a source **only reads a list**:
+
+- It downloads JSON over HTTPS. Plain `http://` is accepted only on this machine's loopback address (`localhost`, `127.0.0.1`, `[::1]`), for a catalogue served locally.
+- A reply is limited to 1 MiB and 1000 plugins. A redirect to an address that could not be added (for example plain HTTP elsewhere) is refused.
+- It never clones a repository, runs a script or installs anything. Nothing it lists is installed until you choose a plugin and confirm.
+- Addresses containing a user name or password are refused. The manager stores no credentials for sources, so private repositories and authenticated catalogues are not supported.
+- The stored list holds only each source's address, name and on/off state, in the manager's plugin storage. Listings are cached with the catalogue cache (`<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`).
+
+Removing a source stops Discover listing its plugins. Plugins already installed from it stay installed: a source only lists plugins, it does not own them.
+
+## Installing from a source
+
+Every install asks first and names the sources that list the plugin.
+
+**npm packages** open the usual details dialog, with versions and compatibility read from npm.
+
+- The confirmation names the listing sources.
+- When only sources you added list the package, the confirmation shows a warning, because no built-in catalogue knows the package.
+
+**Git plugins** open a dialog that shows the exact spec OpenCode will be given.
+
+- The manager asks the host (GitHub's or GitLab's public API) which commit the ref names now, and offers to pin the install to that commit.
+- A pinned spec (`github:owner/repo#<40-hex commit>`) never updates by itself.
+- An unpinned spec follows its branch: OpenCode re-reads it and may update it by itself. The dialog warns about this.
+- When the host cannot say which commit it is (because of a rate limit, a private repository or another host), the install follows the ref as written, and the dialog says so.
+- Installing runs `opencode plugin add <spec>`. Only GitHub and GitLab specs are accepted.
+
+## Manifest format, version 1
+
+```json
+{
+  "opencodeCatalogue": 1,
+  "name": "Team plugins",
+  "plugins": [
+    { "npm": "opencode-example", "version": "1.2.0", "title": "Example", "description": "What it does", "homepage": "https://example.com", "category": "Tools" },
+    { "git": "github:owner/repo#v1.0.0", "title": "From Git", "description": "Installed from the repository" }
+  ]
+}
+```
+
+- `opencodeCatalogue` must be `1`, and `plugins` must be a list. A document without these is refused as a whole.
+- Each plugin has exactly one of the following:
+  - `npm`: a valid package name. `version` is the version the source recommends; it is shown, and the details dialog still offers every published version.
+  - `git`: a Git spec OpenCode accepts. GitHub and GitLab specs can be installed from the manager.
+- `title`, `description` and `category` are optional text and are trimmed to a sensible length. `homepage` and `repository` are used only when they are `https://` links.
+- Invalid entries are skipped and counted. The Sources dialog shows how many were left out.
+- Unknown fields are ignored, so the format can grow without breaking older readers.
+
+### Git sources
+
+For a repository, the manager reads `opencode-catalogue.json` at the repository root.
+
+- If that file exists, it is read as a manifest.
+- Otherwise, `package.json` at the root makes the repository itself a single plugin, installed from Git.
+- Add `#branch` or `#tag` to the address to read another ref.
+
+The files are read from `raw.githubusercontent.com` or `gitlab.com/<project>/-/raw/<ref>/`.
+
+## Merging
+
+**All sources** merges entries for the same plugin into one row:
+
+- npm packages are matched by package name.
+- Git plugins are matched by spec.
+
+The merged row keeps every source that lists the plugin, with the version each names ("Listed by OpenDock (1.2.0), Team plugins (1.1.0)"). When the versions differ, the details dialog says so.
+
+Text comes from the first source that has it: OpenDock, then npm, then added sources in the order they were added.
+
+If one source fails, the others still answer. The footer names the source that failed and gives the reason.
+
+## Caching and errors
+
+- A listing is served from cache for 6 hours.
+- **Refresh** (or the refresh button on a source) reads it again.
+- When a read fails, a cached listing up to a week old is served and marked stale, with the reason.
+- Each source keeps its own error. Errors name the cause:
+  - offline or no answer;
+  - timeout;
+  - HTTP status;
+  - not found;
+  - not a catalogue;
+  - too large.
+- A source's cache is keyed by its address, so editing the address never serves the old listing.
+
+## Provider interface (for contributors)
+
+A provider turns a source into catalogue items. All provider code is in `src/core/sources.ts` and `src/core/catalogue.ts`.
+
+```ts
+// src/core/sources.ts
+interface SourceConfig { id; kind: "opendock" | "npm" | "manifest" | "git"; label; url; enabled; builtin; addedAt }
+readSource(source: SourceConfig, fetch): Promise<{ plugins: { item: CatalogueItem; install: InstallTarget }[]; skipped: number; name: string }>
+checkSource(kind, url): string                 // "" when the address can be added
+resolveCommit(spec, fetch): Promise<string>    // "" when the host cannot say
+
+// src/core/catalogue.ts
+Catalogue.search(input /* source: id | "all" */, opencodeVersion, sources)
+Catalogue.listing(source, refresh)             // cached read with a stale fallback
+Catalogue.status(sources)                      // last outcome per source, reads nothing
+```
+
+To add a kind of source:
+
+1. Add the kind to `SourceKind` and to `checkSource`.
+2. Read it in `readSource`. Return items with `source` set to the source id and `sources: [{ id, label, version }]`. Return `git` for plugins installed from Git.
+3. Add its label to the `sources.kind.*` strings.
+
+The rules every provider must keep:
+
+- Read only.
+- Size-limited.
+- No credentials.
+- Never install or run anything.

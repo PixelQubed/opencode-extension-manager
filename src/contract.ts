@@ -23,7 +23,8 @@ export const Manager = Ipc.define({
     search: {
       input: Schema.Struct({
         query: Schema.String,
-        source: Schema.Literals(["opendock", "npm"]),
+        /** A source id, or `all`. */
+        source: Schema.String,
         category: Schema.optional(Schema.String),
         generation: Schema.optional(Schema.Literals(["v2", "desktop"])),
         sort: Schema.optional(Schema.Literals(["score", "downloads", "stars", "trending", "updated"])),
@@ -49,6 +50,18 @@ export const Manager = Ipc.define({
     /** `server` also restarts the background server with `opencode service restart`. */
     restart: { input: Schema.Struct({ reason: Schema.String, whenIdle: Schema.Boolean, server: Schema.Boolean }), output: Schema.Json },
     cancelRestart: { output: Schema.Json },
+    /** The sources with the outcome of their last read. */
+    sources: { output: Schema.Json },
+    addSource: { input: Schema.Struct({ kind: Schema.Literals(["manifest", "git"]), url: Schema.String, label: Schema.String }), output: Schema.Json },
+    updateSource: {
+      input: Schema.Struct({ id: Schema.String, label: Schema.optional(Schema.String), url: Schema.optional(Schema.String), enabled: Schema.optional(Schema.Boolean) }),
+      output: Schema.Json,
+    },
+    removeSource: { input: Schema.Struct({ id: Schema.String }), output: Schema.Json },
+    refreshSource: { input: Schema.Struct({ id: Schema.String }), output: Schema.Json },
+    /** The commit a Git spec names now, for a pinned install; reads the host's API, installs nothing. */
+    pinGit: { input: Schema.Struct({ spec: Schema.String }), output: Schema.Json },
+    installGit: { input: Schema.Struct({ spec: Schema.String }), output: Schema.Json },
   },
   events: {
     /** Something the list shows may have changed: the config, the server's plugins, or a restart or update status. */

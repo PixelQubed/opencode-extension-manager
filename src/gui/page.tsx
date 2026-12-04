@@ -9,13 +9,15 @@
  */
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
-import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult } from "../types"
+import { sameRepository } from "../core/sources"
+import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
 import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
 import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
+import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
 
 type Generation = "v2" | "desktop" | "any"
 type Sort = NonNullable<SearchInput["sort"]>
@@ -38,7 +40,11 @@ export function ExtensionsPage(props: { ctx: Context; model: Model }) {
 
   const entries = () => model.state()?.entries ?? []
   const outdated = () => entries().filter((entry) => model.updates().get(entry.key)?.outdated && entry.kind === "npm")
-  const installedNames = () => new Set(entries().filter((entry) => entry.kind === "npm").map((entry) => entry.name.toLowerCase()))
+  /** Whether a catalogue item is configured: npm by name, Git by repository whatever its ref. */
+  const isInstalled = (item: CatalogueItem) =>
+    item.git
+      ? entries().some((entry) => entry.kind === "git" && sameRepository(entry.spec, item.git!))
+      : entries().some((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item.name.toLowerCase())
 
   return (
     <ui.SettingsLayout
@@ -72,7 +78,7 @@ export function ExtensionsPage(props: { ctx: Context; model: Model }) {
           </Show>
         </Show>
       </ui.SettingsSection>
-      <Discover ctx={ctx} model={model} installed={installedNames()} locale={locale()} />
+      <Discover ctx={ctx} model={model} installed={isInstalled} locale={locale()} />
     </ui.SettingsLayout>
   )
 }
@@ -329,13 +335,14 @@ function versionFacts(t: Context["t"], entry: InstalledEntry): string[] {
   return [loaded ? t("entry.runs", { version }) : t("entry.installed", { version })]
 }
 
-function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<string>; locale: string }) {
+function Discover(props: { ctx: Context; model: Model; installed: (item: CatalogueItem) => boolean; locale: string }) {
   const { ctx, model } = props
   const ui = ctx.ui
   const t = ctx.t
   const [query, setQuery] = createSignal("")
   const [debounced, setDebounced] = createSignal("")
-  const [source, setSource] = createSignal<"opendock" | "npm">("opendock")
+  const [source, setSource] = createSignal("opendock")
+  const [sources, setSources] = createSignal<readonly SourceStatus[]>([])
   const [generation, setGeneration] = createSignal<Generation>("v2")
   const [category, setCategory] = createSignal("")
   const [sort, setSort] = createSignal<Sort>("score")
@@ -360,7 +367,7 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
       const input = {
         query: debounced(),
         source: source(),
-        category: source() === "opendock" && category() ? category() : undefined,
+        category: (source() === "opendock" || source() === "all") && category() ? category() : undefined,
         generation: generation() === "any" ? undefined : (generation() as "v2" | "desktop"),
         sort: sort(),
         refresh,
@@ -379,8 +386,34 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
 
   createEffect(on([debounced, source, generation, category, sort], () => void search()))
 
+  onMount(() => {
+    void model.bridge.sources().then(
+      (next) => setSources(next as unknown as SourceStatus[]),
+      () => setSources([]),
+    )
+  })
+
+  /** After the sources change: a removed or disabled source in use falls back to OpenDock (or all), and the list reloads. */
+  function sourcesChanged(next: readonly SourceStatus[]) {
+    setSources(next)
+    const current = source()
+    if (current !== "all" && !next.some((item) => item.id === current && item.enabled)) {
+      setSource(next.some((item) => item.id === "opendock" && item.enabled) ? "opendock" : "all")
+    } else void search()
+  }
+
+  const sourceOptions = () => [
+    ...sources()
+      .filter((item) => item.enabled)
+      .map((item) => ({ value: item.id, label: item.label })),
+    ...(sources().filter((item) => item.enabled).length > 1 ? [{ value: "all", label: t("discover.source.all") }] : []),
+  ]
+  const sourceLabel = (id: string) => (id === "all" ? t("discover.source.all") : (sources().find((item) => item.id === id)?.label ?? id))
+  /** Only OpenDock (and the merged view, which includes it) sorts by stars and trending. */
+  const npmLike = () => source() !== "opendock" && source() !== "all"
+
   const sorts = (): { value: Sort; label: string }[] =>
-    (source() === "npm" ? (["score", "downloads", "updated"] as const) : (["score", "downloads", "stars", "trending", "updated"] as const)).map((value) => ({
+    (npmLike() ? (["score", "downloads", "updated"] as const) : (["score", "downloads", "stars", "trending", "updated"] as const)).map((value) => ({
       value,
       label: t(`discover.sort.${value}`),
     }))
@@ -392,7 +425,8 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
     const when = relativeTime(p.fetchedAt, Date.now(), props.locale)
     if (p.fallback) return t("discover.fallback", { error: p.error })
     if (p.stale) return t("discover.stale", { when, error: p.error })
-    return t("discover.from", { source: t(`discover.source.${p.source}`), when })
+    if (p.error) return t("discover.partial", { error: p.error })
+    return t("discover.from", { source: sourceLabel(p.source), when })
   }
 
   return (
@@ -400,7 +434,7 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
       title={t("discover.title")}
       footer={
         <div class="oxm-footer">
-          <span class="oxm-muted" data-tone={result()?.provenance.fallback || result()?.provenance.stale ? "warn" : undefined}>
+          <span class="oxm-muted" data-tone={result()?.provenance.fallback || result()?.provenance.stale || result()?.provenance.error ? "warn" : undefined}>
             {provenance()}
             <Show when={result()}>
               {" · "}
@@ -408,6 +442,9 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
             </Show>
           </span>
           <div class="oxm-actions">
+            <ui.Button size="small" variant="ghost" icon="globe" onClick={() => openSources(ctx, model, sourcesChanged)}>
+              {t("sources.button")}
+            </ui.Button>
             <ui.Button size="small" variant="ghost" busy={searching()} onClick={() => void search(true)}>
               {t("refresh")}
             </ui.Button>
@@ -420,13 +457,11 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
         <ui.Select
           label={t("discover.source")}
           value={source()}
-          options={[
-            { value: "opendock", label: t("discover.source.opendock") },
-            { value: "npm", label: t("discover.source.npm") },
-          ]}
+          options={sourceOptions().length > 0 ? sourceOptions() : [{ value: "opendock", label: t("discover.source.opendock") }]}
           onChange={(value) => {
             setSource(value)
-            if (value === "npm" && !["score", "downloads", "updated"].includes(sort())) setSort("score")
+            if (value !== "opendock" && value !== "all" && !["score", "downloads", "updated"].includes(sort())) setSort("score")
+            if (value !== "opendock" && value !== "all") setCategory("")
           }}
         />
         <ui.Select
@@ -439,7 +474,7 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
           ]}
           onChange={setGeneration}
         />
-        <Show when={source() === "opendock" && (result()?.categories.length ?? 0) > 0}>
+        <Show when={(source() === "opendock" || source() === "all") && (result()?.categories.length ?? 0) > 0}>
           <ui.Select
             label={t("discover.category")}
             value={category() || "*"}
@@ -453,7 +488,7 @@ function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<st
         <Show when={result()} fallback={<div class="oxm-empty"><ui.Loader size="small" /></div>}>
           <Show when={result()!.items.length > 0} fallback={<div class="oxm-empty">{t("discover.empty")}</div>}>
             <For each={result()!.items}>
-              {(item) => <CatalogueRow ctx={ctx} model={model} item={item} installed={props.installed.has(item.name.toLowerCase())} locale={props.locale} />}
+              {(item) => <CatalogueRow ctx={ctx} model={model} item={item} installed={props.installed(item)} locale={props.locale} />}
             </For>
           </Show>
         </Show>
@@ -487,6 +522,9 @@ function CatalogueRow(props: { ctx: Context; model: Model; item: CatalogueItem; 
           <Show when={item().health !== "unknown"}>
             <span class="oxm-badge" data-health={item().health}>{t(`health.${item().health}`)}</span>
           </Show>
+          <Show when={item().git}>
+            <span class="oxm-badge" data-tone="info">{t("sources.kind.git")}</span>
+          </Show>
         </span>
       }
       description={
@@ -496,6 +534,9 @@ function CatalogueRow(props: { ctx: Context; model: Model; item: CatalogueItem; 
             {item().name !== item().title ? `${item().name} · ` : ""}
             {stats()}
           </span>
+          <Show when={(item().sources?.length ?? 0) > 1 || onlyAdded(item())}>
+            <span class="oxm-muted" data-tone={onlyAdded(item()) ? "warn" : undefined}>{t("discover.listedBy", { sources: listedBy(item()) })}</span>
+          </Show>
         </span>
       }
     >
@@ -503,7 +544,15 @@ function CatalogueRow(props: { ctx: Context; model: Model; item: CatalogueItem; 
         <Show when={props.installed}>
           <span class="oxm-badge" data-tone="success">{t("discover.installed")}</span>
         </Show>
-        <ui.Button size="small" variant={props.installed ? "ghost" : "neutral"} onClick={() => openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()))}>
+        <ui.Button
+          size="small"
+          variant={props.installed ? "ghost" : "neutral"}
+          onClick={() =>
+            item().git
+              ? openGitInstall(ctx, model, item())
+              : openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
+          }
+        >
           {t("details")}
         </ui.Button>
       </div>

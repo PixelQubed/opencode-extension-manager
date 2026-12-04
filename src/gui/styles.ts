@@ -81,4 +81,13 @@ export const styles = `
 .oxm-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
 .oxm-diff > div { min-width: 0; overflow: auto; max-height: 260px; }
 @media (max-width: 640px) { .oxm-diff { grid-template-columns: 1fr; } }
+
+.oxm-sources { display: flex; flex-direction: column; border-radius: 8px; border: 0.5px solid var(--v2-border-border-muted, rgba(127, 127, 127, 0.2)); }
+.oxm-source { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; min-width: 0; }
+.oxm-source + .oxm-source { border-top: 0.5px solid var(--v2-border-border-muted, rgba(127, 127, 127, 0.2)); }
+.oxm-source[data-disabled] .oxm-name { color: var(--v2-text-text-faint, #777777); }
+.oxm-source > .oxm-meta { flex: 1; }
+.oxm-add { display: flex; flex-direction: column; gap: 6px; }
+.oxm-add .oxm-toolbar { padding: 0; align-items: flex-end; }
+.oxm-grow { flex: 1 1 220px; min-width: 0; }
 `
