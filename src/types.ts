@@ -2,7 +2,8 @@
  * Values that cross the IPC bridge between the window and the main process. The bridge validates them as JSON
  * (see contract.ts); these interfaces give both sides one shared shape.
  */
-import type { PinKind, SpecKind } from "./core/spec"
+import type { Json, JsonSchema } from "./core/options"
+import type { PinKind, SpecKind, VersionPolicy } from "./core/spec"
 
 /** OpenCode compatibility as a catalogue or a manifest declares it. */
 export type Generation = "v2" | "v1" | "both" | "unknown"
@@ -114,15 +115,18 @@ export interface PackageDetail {
  * - `active`: loaded and running.
  * - `failed`: the server tried and reported an error.
  * - `disabled`: an enablement directive turns it off.
- * - `missing`: configured but the server does not report it (still installing, or not loaded).
+ * - `loading`: the server is installing or updating it, or a change made here has not been reported back yet.
+ * - `missing`: configured but the server does not report it, and no change here is pending.
  * - `unknown`: the server could not be asked.
  */
-export type RuntimeStatus = "active" | "failed" | "disabled" | "missing" | "unknown"
+export type RuntimeStatus = "active" | "failed" | "disabled" | "loading" | "missing" | "unknown"
 
 export interface InstalledEntry {
   /** Stable key: `<file>#<index>`. */
   readonly key: string
   readonly file: string
+  /** Empty for the global configuration; the project directory for an entry in a project's opencode.json(c). */
+  readonly scope: string
   readonly spec: string
   readonly kind: SpecKind
   readonly name: string
@@ -132,7 +136,22 @@ export interface InstalledEntry {
   readonly hasOptions: boolean
   readonly id: string
   readonly status: RuntimeStatus
+  /** The version the server reports loaded ("local" for a directory); empty when it does not report one. */
   readonly runtimeVersion: string
+  /** The version OpenCode has on disk for this exact spec; empty when not found. */
+  readonly installedVersion: string
+  /**
+   * Why a restart would help, empty when it would not:
+   * - `stale`: a newer copy is installed than the server reports loaded, and nothing is updating it;
+   * - `terminal`: changed here while terminal sessions may still run the code they started with (TUI plugins).
+   */
+  readonly restartReason: "" | "stale" | "terminal"
+  /**
+   * - `opencode`: the spec is `latest` or a range, so OpenCode itself updates it about every 24 hours;
+   * - `manager`: the owner asked this manager to update it when no session is running;
+   * - `off`: it changes only when the owner asks.
+   */
+  readonly autoUpdate: "off" | "opencode" | "manager"
   readonly error: string
   /** The directive deciding the enabled state, as written; empty when none mentions the plugin. */
   readonly rule: string
@@ -152,7 +171,29 @@ export interface ConfigFileState {
   readonly parseError: string
 }
 
+export interface RestartStatus {
+  /** `waiting`: requested for when no session runs; `relaunching`: the app is quitting to start again. */
+  readonly state: "idle" | "waiting" | "relaunching" | "failed"
+  readonly requestedAt: number
+  /** Sessions running when last checked. */
+  readonly running: number
+  /** Why it was requested: the owner, or after a change they confirmed. */
+  readonly reason: string
+  /** The background server is restarted too (`opencode service restart`), not only the app. */
+  readonly server: boolean
+  readonly error: string
+}
+
+export interface AutoUpdateStatus {
+  readonly lastRun: number
+  readonly lastResult: string
+}
+
 export interface ManagerState {
+  /** Empty for the global view; a project directory when its entries are listed too. */
+  readonly scope: string
+  readonly restart: RestartStatus
+  readonly autoUpdate: AutoUpdateStatus
   readonly files: readonly ConfigFileState[]
   readonly entries: readonly InstalledEntry[]
   /** Directives that are not packages, in order, with the file each sits in. */
@@ -181,5 +222,38 @@ export interface Mutation {
 export interface UpdateCheck {
   readonly checkedAt: number
   readonly items: readonly { readonly key: string; readonly latest: string; readonly outdated: boolean; readonly error: string }[]
+  readonly error: string
+}
+
+/** A configured plugin's options for the editor. Secrets arrive masked; `revealOptions` returns them on request. */
+export interface OptionsInfo {
+  readonly key: string
+  readonly spec: string
+  readonly file: string
+  readonly scope: string
+  readonly id: string
+  readonly options: Json | undefined
+  /** How many values are masked. */
+  readonly secrets: number
+  readonly schema?: JsonSchema
+  /** Where the schema came from (`package.json` or a path in the package); empty when the package declares none. */
+  readonly schemaSource: string
+  readonly schemaError: string
+  /** The installed copy the schema was read from; empty when it is not installed. */
+  readonly installedVersion: string
+  /** Earlier values, newest first, masked like `options`. */
+  readonly history: readonly { readonly at: number; readonly options: Json | undefined }[]
+  /** The plugin has a Desktop GUI, so the options it runs with can be confirmed from the server. */
+  readonly gui: boolean
+}
+
+/** What a version policy would write and run, before the owner confirms it. */
+export interface PolicyPreview {
+  readonly spec: string
+  readonly policy: VersionPolicy
+  /** The version OpenCode is expected to run after the change; empty when it cannot be predicted. */
+  readonly predicted: string
+  /** Where the prediction comes from: an installed copy, npm's latest, or the newest version in the range. */
+  readonly basis: "installed" | "npm" | "range" | "exact" | ""
   readonly error: string
 }

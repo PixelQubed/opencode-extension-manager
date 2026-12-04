@@ -7,10 +7,18 @@ import { Schema } from "effect"
 
 const Key = Schema.Struct({ key: Schema.String, spec: Schema.String })
 
+const Policy = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("exact"), version: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("installed") }),
+  Schema.Struct({ kind: Schema.Literal("latest") }),
+  Schema.Struct({ kind: Schema.Literal("range"), range: Schema.String }),
+])
+
 export const Manager = Ipc.define({
   id: "extension-manager.manager",
   methods: {
-    snapshot: { output: Schema.Json },
+    snapshot: { input: Schema.Struct({ scope: Schema.optional(Schema.String) }), output: Schema.Json },
+    projects: { output: Schema.Json },
     checkUpdates: { input: Schema.Struct({ refresh: Schema.Boolean }), output: Schema.Json },
     search: {
       input: Schema.Struct({
@@ -31,5 +39,19 @@ export const Manager = Ipc.define({
     update: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, version: Schema.String }), output: Schema.Json },
     setEnabled: { input: Schema.Struct({ id: Schema.String, enabled: Schema.Boolean }), output: Schema.Json },
     clearCache: { output: Schema.Boolean },
+    setPolicy: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, policy: Policy }), output: Schema.Json },
+    previewPolicy: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, policy: Policy }), output: Schema.Json },
+    setAutoUpdate: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, enabled: Schema.Boolean }), output: Schema.Json },
+    optionsInfo: { input: Key, output: Schema.Json },
+    revealOptions: { input: Key, output: Schema.Json },
+    /** `value` null removes the options; `base` is what the editor opened with (null for none). */
+    setOptions: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, value: Schema.Json, base: Schema.Json }), output: Schema.Json },
+    /** `server` also restarts the background server with `opencode service restart`. */
+    restart: { input: Schema.Struct({ reason: Schema.String, whenIdle: Schema.Boolean, server: Schema.Boolean }), output: Schema.Json },
+    cancelRestart: { output: Schema.Json },
+  },
+  events: {
+    /** Something the list shows may have changed: the config, the server's plugins, or a restart or update status. */
+    changed: Schema.Struct({ at: Schema.Number }),
   },
 })

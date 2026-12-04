@@ -1,11 +1,16 @@
 /**
- * Window state shared by the settings page and the details dialog: the manager's state, update checks and the one
- * change that may run at a time. Every change goes to the main process; the result replaces the local state.
+ * Window state shared by the settings page and the dialogs: the manager's state, update checks and the one change
+ * that may run at a time. Every change goes to the main process; the result replaces the local state.
+ *
+ * The state stays current without a refresh button: main sends `changed` when the config, the server's plugins or
+ * a restart or update status may have changed, and while anything is loading or a restart waits the window also
+ * re-reads every 2 seconds.
  */
 import { createSignal } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
+import { parseSpec } from "../core/spec"
 import { Manager } from "../contract"
-import type { ManagerState, Mutation, UpdateCheck } from "../types"
+import type { ManagerState, Mutation, RestartStatus, UpdateCheck } from "../types"
 import { stagesLine } from "./format"
 
 const bridgeOf = (ctx: Context) => ctx.main(Manager)
@@ -23,18 +28,88 @@ export function createModel(ctx: Context) {
   const [checkedAt, setCheckedAt] = createSignal(0)
   const [checking, setChecking] = createSignal(false)
   const [checkError, setCheckError] = createSignal("")
+  const [scope, setScopeSignal] = createSignal("")
+  const [projects, setProjects] = createSignal<readonly { id: string; directory: string }[]>([])
   const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
-  async function refresh() {
-    setLoading(true)
-    try {
-      setState((await bridge.snapshot()) as unknown as ManagerState)
-      setError("")
-    } catch (cause) {
-      setError(message(cause))
-    } finally {
-      setLoading(false)
+  let reading: Promise<void> | undefined
+  let again = false
+  /** Re-reads the state; overlapping requests collapse into one more read. */
+  function refresh(): Promise<void> {
+    if (reading) {
+      again = true
+      return reading
     }
+    setLoading(true)
+    reading = (async () => {
+      do {
+        again = false
+        try {
+          const next = (await bridge.snapshot({ scope: scope() || undefined })) as unknown as ManagerState
+          setState(next)
+          setError("")
+        } catch (cause) {
+          setError(message(cause))
+        }
+      } while (again)
+    })().finally(() => {
+      reading = undefined
+      setLoading(false)
+      schedule()
+    })
+    return reading
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  /** Polls while the server is still catching up with something, as a fallback for a missed event. */
+  function schedule() {
+    clearTimeout(timer)
+    const current = state()
+    const waiting = current && (current.entries.some((entry) => entry.status === "loading") || current.restart.state === "waiting")
+    if (waiting) timer = setTimeout(() => void refresh(), 2_000)
+  }
+
+  let following = false
+  /** Starts following main's `changed` event and loads the projects; safe to call more than once. */
+  function follow() {
+    if (following) return
+    following = true
+    bridge.on("changed", () => void refresh())
+    void bridge.projects().then(
+      (list) => setProjects(list as unknown as { id: string; directory: string }[]),
+      () => setProjects([]),
+    )
+  }
+
+  function setScope(next: string) {
+    setScopeSignal(next)
+    void refresh()
+  }
+
+  /**
+   * Restarts OpenCode Desktop now, or when no session runs. Main refuses while anything runs unless `whenIdle`.
+   */
+  async function restart(whenIdle: boolean, reason = "requested", server = false) {
+    try {
+      const status = (await bridge.restart({ reason, whenIdle, server })) as unknown as RestartStatus
+      if (status.error) {
+        ctx.toast.show({
+          title: status.error,
+          variant: "error",
+          duration: 12_000,
+          actions: whenIdle ? undefined : [{ label: ctx.t("restart.whenIdle"), run: () => void restart(true, reason, server) }],
+        })
+      }
+      else if (status.state === "waiting") ctx.toast.show({ title: ctx.t("restart.waiting", { count: status.running }), variant: "default" })
+      await refresh()
+    } catch (cause) {
+      ctx.toast.show({ title: message(cause), variant: "error", duration: 10_000 })
+    }
+  }
+
+  async function cancelRestart() {
+    await bridge.cancelRestart().catch(() => undefined)
+    await refresh()
   }
 
   /** Read-only: the server's own check plus npm's latest versions. Never installs anything. */
@@ -57,8 +132,9 @@ export function createModel(ctx: Context) {
    * Runs one change the owner confirmed. The result's own sentence is shown, with the command, config and runtime
    * outcomes; a change that can be undone offers Revert.
    */
-  async function mutate(label: string, run: (bridge: Bridge) => Promise<unknown>, quiet = false): Promise<Mutation | undefined> {
+  async function mutate(label: string, run: (bridge: Bridge) => Promise<unknown>, quiet = false, restartAfter = false): Promise<Mutation | undefined> {
     const result = await change(label, run, quiet)
+    if (result?.ok && restartAfter) await restart(true, "after a change")
     // A change can make an earlier "up to date" wrong (a downgrade, say); once a check has run, it is repeated from
     // the cache, still read-only, so the page never shows a stale verdict.
     if (result && checkedAt()) await checkUpdates(false)
@@ -74,7 +150,9 @@ export function createModel(ctx: Context) {
     const toast = quiet ? undefined : ctx.toast.show({ title: label, variant: "loading", persistent: true })
     try {
       const result = (await run(bridge)) as unknown as Mutation
-      setState(result.state)
+      // The result's state is global; keep the project scope when one is shown.
+      if (scope()) void refresh()
+      else setState(result.state)
       toast?.dismiss()
       const revertable = !result.ok && result.revert
       ctx.toast.show({
@@ -98,12 +176,32 @@ export function createModel(ctx: Context) {
 
   /** Puts back the spec a failed version change replaced, on the entry the failure reported. */
   async function revert(result: Mutation) {
-    const entry = result.state.entries.find((candidate) => candidate.kind === "npm" && result.revert.startsWith(`${candidate.name}@`))
+    const previous = parseSpec(result.revert)
+    const entry = (state() ?? result.state).entries.find((candidate) => candidate.kind === "npm" && previous.kind === "npm" && candidate.name === previous.name)
     if (!entry) return
     await mutate(ctx.t("result.revert"), (b) => b.revert({ key: entry.key, spec: entry.spec, previous: result.revert }))
   }
 
-  return { bridge, state, error, loading, busy, updates, checkedAt, checking, checkError, refresh, checkUpdates, mutate }
+  return {
+    bridge,
+    state,
+    error,
+    loading,
+    busy,
+    updates,
+    checkedAt,
+    checking,
+    checkError,
+    scope,
+    setScope,
+    projects,
+    refresh,
+    follow,
+    checkUpdates,
+    mutate,
+    restart,
+    cancelRestart,
+  }
 }
 
 export type Model = ReturnType<typeof createModel>

@@ -43,6 +43,8 @@ export interface Entry {
   /** The string itself, or an object's `package`; empty for a shape this manager does not manage. */
   readonly spec: string
   readonly hasOptions: boolean
+  /** The entry's `options` object, when it has one. */
+  readonly options: Record<string, unknown> | undefined
   readonly raw: unknown
 }
 
@@ -111,9 +113,11 @@ export async function readConfig(dir = configDir()): Promise<ConfigSet> {
     for (const [index, value] of file.raw.entries()) {
       const order = sequence.length
       sequence.push(value)
-      if (typeof value === "string") entries.push({ file: file.path, index, order, spec: value, hasOptions: false, raw: value })
+      if (typeof value === "string") entries.push({ file: file.path, index, order, spec: value, hasOptions: false, options: undefined, raw: value })
       else if (value && typeof value === "object" && typeof (value as { package?: unknown }).package === "string") {
-        entries.push({ file: file.path, index, order, spec: (value as { package: string }).package, hasOptions: true, raw: value })
+        const options = (value as { options?: unknown }).options
+        const record = options && typeof options === "object" && !Array.isArray(options) ? (options as Record<string, unknown>) : undefined
+        entries.push({ file: file.path, index, order, spec: (value as { package: string }).package, hasOptions: true, options: record, raw: value })
       }
     }
   }
@@ -264,6 +268,23 @@ export function editConfig(plan: Plan, dir = configDir()): Promise<EditOutcome> 
 export function specPath(set: ConfigSet, entry: Entry): (string | number)[] {
   const file = set.files.find((candidate) => candidate.path === entry.file)!
   return entry.hasOptions ? [file.key, entry.index, "package"] : [file.key, entry.index]
+}
+
+/**
+ * The edit that gives an entry these options, or removes them (undefined): a string entry becomes
+ * `{ "package": spec, "options": … }` in place, and an entry left without options becomes its plain string again.
+ * Any other field the object carries is kept.
+ */
+export function optionsEdit(set: ConfigSet, entry: Entry, options: Record<string, unknown> | undefined): Edit {
+  const file = set.files.find((candidate) => candidate.path === entry.file)!
+  const raw = entry.raw && typeof entry.raw === "object" ? (entry.raw as Record<string, unknown>) : undefined
+  if (options === undefined) {
+    const extra = raw ? Object.keys(raw).filter((key) => key !== "package" && key !== "options") : []
+    if (raw && extra.length > 0) return { file: entry.file, path: [file.key, entry.index, "options"], value: undefined }
+    return { file: entry.file, path: [file.key, entry.index], value: entry.spec }
+  }
+  if (raw) return { file: entry.file, path: [file.key, entry.index, "options"], value: options }
+  return { file: entry.file, path: [file.key, entry.index], value: { package: entry.spec, options } }
 }
 
 export function arrayKey(set: ConfigSet, path: string): "plugins" | "plugin" {

@@ -1,15 +1,21 @@
 /**
  * The Extensions settings page: installed plugins with their runtime status, then the catalogue.
  *
+ * The installed list follows the config and the server by itself (see model.ts); the header's action restarts
+ * OpenCode, which main refuses while a session runs.
+ *
  * The discover filters, the install confirmation and the one-at-a-time "update all" follow
  * lay-wang/opencode-plugin-market (MIT); see THIRD_PARTY_NOTICES.md.
  */
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult } from "../types"
+import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
 import type { Model } from "./model"
+import { openOptions } from "./options"
+import { openPolicy } from "./policy"
 
 type Generation = "v2" | "desktop" | "any"
 type Sort = NonNullable<SearchInput["sort"]>
@@ -21,8 +27,14 @@ export function ExtensionsPage(props: { ctx: Context; model: Model }) {
   const locale = () => ctx.locale.locale()
 
   onMount(() => {
+    model.follow()
     void model.refresh().then(() => model.checkUpdates(false))
   })
+
+  async function confirmRestart() {
+    const choice = await confirmChange(ctx, { title: t("restart.title"), description: t("restart.description"), confirm: t("restart.confirm"), offerServer: true })
+    if (choice) await model.restart(false, "requested", choice.server)
+  }
 
   const entries = () => model.state()?.entries ?? []
   const outdated = () => entries().filter((entry) => model.updates().get(entry.key)?.outdated && entry.kind === "npm")
@@ -33,9 +45,9 @@ export function ExtensionsPage(props: { ctx: Context; model: Model }) {
       title={t("title")}
       description={t("description")}
       actions={
-        <ui.Tooltip value={t("refresh")}>
-          <ui.IconButton icon="refresh" label={t("refresh")} busy={model.loading()} onClick={() => void model.refresh()} />
-        </ui.Tooltip>
+        <ui.Button size="small" variant="ghost" icon="refresh" disabled={model.state()?.restart.state === "relaunching"} onClick={() => void confirmRestart()}>
+          {t("restart.button")}
+        </ui.Button>
       }
     >
       <Banners ctx={ctx} model={model} />
@@ -43,6 +55,17 @@ export function ExtensionsPage(props: { ctx: Context; model: Model }) {
         title={t("installed.title")}
         footer={<UpdateFooter ctx={ctx} model={model} outdated={outdated()} />}
       >
+        <Show when={model.projects().length > 0}>
+          <div class="oxm-toolbar">
+            <ui.Select
+              label={t("scope.label")}
+              value={model.scope() || "*"}
+              options={[{ value: "*", label: t("scope.global") }, ...model.projects().map((project) => ({ value: project.directory, label: t("scope.withProject", { name: fileName(project.directory) }) }))]}
+              onChange={(value) => model.setScope(value === "*" ? "" : value)}
+              placement="bottom-start"
+            />
+          </div>
+        </Show>
         <Show when={model.state()} fallback={<div class="oxm-empty">{model.error() || t("loading")}</div>}>
           <Show when={entries().length > 0} fallback={<div class="oxm-empty">{t("installed.empty")}</div>}>
             <For each={entries()}>{(entry) => <InstalledRow ctx={ctx} model={model} entry={entry} />}</For>
@@ -57,6 +80,8 @@ export function ExtensionsPage(props: { ctx: Context; model: Model }) {
 function Banners(props: { ctx: Context; model: Model }) {
   const t = props.ctx.t
   const state = () => props.model.state()
+  const stale = () => state()?.entries.filter((entry) => entry.restartReason === "stale") ?? []
+  const terminal = () => state()?.entries.filter((entry) => entry.restartReason === "terminal") ?? []
   return (
     <>
       <For each={state()?.files.filter((file) => file.parseError) ?? []}>
@@ -67,6 +92,31 @@ function Banners(props: { ctx: Context; model: Model }) {
       </Show>
       <Show when={state() && !state()!.cli.available}>
         <div class="oxm-banner" data-tone="warn">{t("banner.cli")}</div>
+      </Show>
+      <Show when={state()?.restart.state === "waiting"}>
+        <div class="oxm-banner oxm-banner-row" data-tone="info">
+          <span>{t("restart.waiting", { count: state()!.restart.running })}</span>
+          <props.ctx.ui.Button size="small" variant="ghost" onClick={() => void props.model.cancelRestart()}>
+            {t("restart.cancel")}
+          </props.ctx.ui.Button>
+        </div>
+      </Show>
+      <Show when={state()?.restart.state === "relaunching"}>
+        <div class="oxm-banner" data-tone="info">{t("restart.relaunching")}</div>
+      </Show>
+      <Show when={state()?.restart.state === "failed"}>
+        <div class="oxm-banner" data-tone="danger">{state()!.restart.error}</div>
+      </Show>
+      <Show when={stale().length > 0 && state()?.restart.state !== "waiting"}>
+        <div class="oxm-banner oxm-banner-row" data-tone="warn">
+          <span>{t("restart.stale", { list: stale().map((entry) => `${entry.name} ${entry.runtimeVersion} → ${entry.installedVersion}`).join(", ") })}</span>
+          <props.ctx.ui.Button size="small" variant="neutral" onClick={() => void props.model.restart(true, "stale plugin")}>
+            {t("restart.whenIdle")}
+          </props.ctx.ui.Button>
+        </div>
+      </Show>
+      <Show when={terminal().length > 0}>
+        <div class="oxm-banner">{t("restart.terminal", { list: terminal().map((entry) => entry.name).join(", ") })}</div>
       </Show>
     </>
   )
@@ -89,18 +139,22 @@ function UpdateFooter(props: { ctx: Context; model: Model; outdated: InstalledEn
       .map((entry) => ({ entry, latest: model.updates().get(entry.key)?.latest ?? "" }))
       .filter((target) => target.latest)
     if (targets.length === 0) return
-    const confirmed = await ctx.dialogs.confirm({
+    const choice = await confirmChange(ctx, {
       title: t("updateAll.title", { count: targets.length }),
       description: t("updateAll.description", { list: targets.map((target) => `${target.entry.name} → ${target.latest}`).join(", ") }),
       confirm: t("update.confirm"),
+      offerRestart: true,
     })
-    if (!confirmed) return
+    if (!choice) return
     // One at a time, in the order shown; each reports its own outcome.
+    let succeeded = 0
     for (const target of targets) {
       const current = model.state()?.entries.find((entry) => entry.key === target.entry.key && entry.spec === target.entry.spec)
       if (!current) continue
-      await model.mutate(t("entry.update", { version: target.latest }), (bridge) => bridge.update({ key: current.key, spec: current.spec, version: target.latest }))
+      const result = await model.mutate(t("entry.update", { version: target.latest }), (bridge) => bridge.update({ key: current.key, spec: current.spec, version: target.latest }))
+      if (result?.ok) succeeded++
     }
+    if (choice.restart && succeeded > 0) await model.restart(true, "after updates")
   }
 
   return (
@@ -121,9 +175,12 @@ function UpdateFooter(props: { ctx: Context; model: Model; outdated: InstalledEn
 }
 
 function StatusPill(props: { ctx: Context; entry: InstalledEntry }) {
+  const ui = props.ctx.ui
   return (
     <span class="oxm-pill" data-status={props.entry.status} title={props.entry.error || undefined}>
-      <span class="oxm-dot" />
+      <Show when={props.entry.status === "loading"} fallback={<span class="oxm-dot" />}>
+        <ui.Loader size="small" />
+      </Show>
       {props.ctx.t(`status.${props.entry.status}`)}
     </span>
   )
@@ -143,13 +200,14 @@ function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry
   async function confirmUpdate() {
     const version = latest()
     if (!version) return
-    const confirmed = await ctx.dialogs.confirm({
+    const choice = await confirmChange(ctx, {
       title: t("update.title", { name: entry().name, version }),
       description: [t("update.description"), entry().pin === "exact" ? t("update.pinned", { version }) : ""].filter(Boolean).join(" "),
       confirm: t("update.confirm"),
+      offerRestart: true,
     })
-    if (!confirmed) return
-    await model.mutate(t("entry.update", { version }), (bridge) => bridge.update({ key: entry().key, spec: entry().spec, version }))
+    if (!choice) return
+    await model.mutate(t("entry.update", { version }), (bridge) => bridge.update({ key: entry().key, spec: entry().spec, version }), false, choice.restart)
   }
 
   async function confirmPin() {
@@ -183,8 +241,10 @@ function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry
       items.push({ label: t("menu.details"), icon: "eye", onSelect: () => openDetail(ctx, model, entry().name, entry()) })
       items.push({ label: t("menu.changeVersion"), icon: "branch", disabled: busy(), onSelect: () => openDetail(ctx, model, entry().name, entry()) })
       if (pin()) items.push({ label: t("menu.pin", { version: pin() }), icon: "pin", disabled: busy(), onSelect: () => void confirmPin() })
+      if (!entry().self) items.push({ label: t("menu.policy"), icon: "settings-gear", disabled: busy(), onSelect: () => openPolicy(ctx, model, entry()) })
       items.push({ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${entry().name}`) })
     }
+    items.push({ label: t("menu.options"), icon: "sliders", disabled: busy(), onSelect: () => openOptions(ctx, model, entry()) })
     if (ctx.desktop) items.push({ label: t("menu.reveal"), icon: "folder", onSelect: () => void ctx.desktop?.reveal(entry().file) })
     if (!entry().self) {
       items.push({ type: "separator" })
@@ -197,7 +257,9 @@ function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry
     const parts: string[] = []
     if (entry().kind !== "local") parts.push(entry().spec)
     else parts.push(entry().name)
-    if (entry().runtimeVersion && entry().runtimeVersion !== "local" && entry().runtimeVersion !== entry().configured) parts.push(t("entry.runs", { version: entry().runtimeVersion }))
+    parts.push(...versionFacts(t, entry()))
+    if (entry().autoUpdate !== "off") parts.push(t(`entry.auto.${entry().autoUpdate}`))
+    if (entry().scope) parts.push(t("entry.project", { name: fileName(entry().scope) }))
     if (entry().hasOptions) parts.push(t("entry.options"))
     if (entry().rule) parts.push(t("entry.rule", { rule: entry().rule }))
     return parts.join(" · ")
@@ -251,6 +313,20 @@ function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry
       </div>
     </ui.SettingsRow>
   )
+}
+
+/**
+ * Which versions are configured, on disk and loaded, saying only what differs: one version when all agree.
+ * The configured version is the spec itself, shown first.
+ */
+function versionFacts(t: Context["t"], entry: InstalledEntry): string[] {
+  if (entry.kind !== "npm") return []
+  const loaded = entry.runtimeVersion
+  const installed = entry.installedVersion
+  if (loaded && installed && loaded !== installed) return [t("entry.loaded", { version: loaded }), t("entry.installed", { version: installed })]
+  const version = loaded || installed
+  if (!version || version === entry.configured) return []
+  return [loaded ? t("entry.runs", { version }) : t("entry.installed", { version })]
 }
 
 function Discover(props: { ctx: Context; model: Model; installed: ReadonlySet<string>; locale: string }) {

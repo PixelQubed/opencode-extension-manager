@@ -77,6 +77,39 @@ The isolated Desktop was driven through its own UI, and the config file was read
 | Menu → Remove → confirm (dialog names the config file) | Entry removed, catalogue's Installed tag gone. | PASS |
 | After a downgrade, the footer still said "Everything is up to date" | Defect found here and fixed: the window now repeats the last update check after every change. After the fix, installing 0.5.22 immediately showed "0.5.23 available" (`.qualification/evidence/installed-after-downgrade.jpg`). | FIXED, re-verified |
 
+## Milestone 1: lifecycle, restart and options (2026-12-04)
+
+The isolated config pointed at the development checkout (`file:///P:/Git/tools/opencode-extension-manager`); the
+owner's live install kept the packed 0.1.0 deployment. Automated: `bun run check` (typecheck, 115 tests, build).
+Rendered Desktop interactions, isolated instance:
+
+| Check | Result |
+| --- | --- |
+| Invalid JSON in the options editor | Flagged as typed; Save disabled |
+| Save `{"probe": 2}` for token-usage | String entry became `{package, options}` in place; other entries untouched; toast "Config: done · Runtime: done" after `config.updated` |
+| Remove options | Entry back to the plain string; Earlier values offered |
+| Unpin token-usage 0.5.22 | Preview predicted 0.5.23 (the copy installed for the bare spec); server then ran 0.5.23; no automatic update shown |
+| Pin to 0.5.22 through the policy dialog | Config and server back on 0.5.22 |
+| External config edit | List updated within 3 s without any click |
+| Restart, server switch off | App relaunched (new PID); server PID unchanged |
+| Restart, server switch on | `opencode service restart` restarted the isolated server (new PID, same port 28912), then the app relaunched |
+| Live processes | Live app and live server PIDs unchanged throughout |
+
+Findings:
+
+1. **Relaunching Desktop does not restart the server.** On quit, Desktop shows "OpenCode keeps running in the
+   background" and leaves the service running when its `keepServiceRunning` setting is on (the default). The
+   design was corrected with the owner: relaunch by default, server restart opt-in.
+2. **Desktop hot-reloads a plugin's window bundle but not its main-process bundle** when the plugin's source
+   changes. Until a relaunch, the two can come from different builds.
+3. **The idle-update switch outlived a pin.** Found while re-pinning; the switch is now dropped whenever the
+   entry stops being unpinned.
+
+Not exercised in the rendered Desktop: a refused restart while a session runs (no model credentials in the
+isolated profile; covered by `test/restart.test.ts`), the project scope selector (no isolated project with its
+own config is known to the server; covered by `test/manager.test.ts`), and a plugin with a declared options
+schema (none of the test packages declares one; covered by unit tests).
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a
@@ -92,6 +125,9 @@ The isolated Desktop was driven through its own UI, and the config file was read
 5. **The plugin list loads lazily.** The first `/api/plugin` after startup can return an empty list.
 
 ## Not covered
+
+- The isolated Desktop created an empty `Documents\Default Project` folder in the real Documents folder, because
+  Windows known-folder paths ignore the environment overrides. It is removed after qualification.
 
 - Publishing to npm and installing the manager from npm.
 - Replacing `opencode-plugin-market` or `opencode-plugin-hub` in the live configuration. That is the owner's
