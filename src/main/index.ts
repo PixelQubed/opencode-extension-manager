@@ -1,6 +1,12 @@
 /**
- * The main-process entry: wires the manager to the Desktop app's own CLI, server endpoint, storage and log.
+ * The main-process entry: wires the manager to the Desktop app's own CLI, server endpoint, storage and log, and
+ * tells open windows when anything they show may have changed:
+ * - the server's event stream (plugin and config events), followed for its event types only;
+ * - the global config directory, watched, for edits made outside OpenCode;
+ * - restart and idle-update status changes.
+ * Windows re-read the state on `changed`, at most every 400 ms, so no manual refresh is needed.
  */
+import { type FSWatcher, watch } from "node:fs"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -13,7 +19,9 @@ import type { SearchInput } from "../types"
 import { Manager as ManagerIpc } from "../contract"
 import { Cli } from "./cli"
 import { configDir } from "./config"
+import { IdleUpdater } from "./idle-update"
 import { Manager } from "./manager"
+import { Restart, relaunchElectron } from "./restart"
 import { Runtime } from "./runtime"
 
 function cacheDir(): string {
@@ -41,19 +49,107 @@ function fileStore(path: string): CacheStore {
   }
 }
 
+/** Whether `opencode service status` names the server at `endpoint`; loopback names are treated as one host. */
+export function sameServer(statusOutput: string, endpoint: string | undefined): { ok: boolean; message: string } {
+  const found = statusOutput.match(/https?:\/\/[^\s"']+/)?.[0]
+  if (!endpoint) return { ok: false, message: "the app's own server address is not known" }
+  if (!found) return { ok: false, message: "`opencode service status` reports no running background server for this app" }
+  const key = (url: string) => {
+    const parsed = new URL(url)
+    const host = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(parsed.hostname) ? "loopback" : parsed.hostname
+    return `${parsed.protocol}//${host}:${parsed.port}`
+  }
+  try {
+    if (key(found) === key(endpoint)) return { ok: true, message: "" }
+  } catch {
+    // An unreadable address is not the same server.
+  }
+  return { ok: false, message: `the CLI's background server (${found}) is not the one this app uses (${endpoint}), so it was left alone` }
+}
+
 const json = <T>(value: T) => JSON.parse(JSON.stringify(value)) as Schema.Json
 
 export function main(ctx: MainContext): void {
   const registry = typeof ctx.options.registry === "string" && /^https?:\/\//.test(ctx.options.registry) ? ctx.options.registry.replace(/\/+$/, "") : NPM_REGISTRY
   const catalogue = new Catalogue(new OpenDockClient(), new NpmClient(fetch, registry), fileStore(join(cacheDir(), "catalogue.json")))
   const ids = ctx.storage.store("ids", { schema: Schema.Record(Schema.String, Schema.String), initial: {} })
+  const history = ctx.storage.store("optionsHistory", {
+    schema: Schema.Record(Schema.String, Schema.Array(Schema.Struct({ at: Schema.Number, options: Schema.Json }))),
+    initial: {},
+  })
+  const flags = ctx.storage.store("autoUpdate", { schema: Schema.Record(Schema.String, Schema.Boolean), initial: {} })
+  const runtime = new Runtime(() => ctx.serverEndpoints.get("sidecar"))
+  const events = new Map<string, number>()
+  const log = (level: "info" | "warn" | "error", message: string, data?: Record<string, unknown>) => ctx.log.write(level, message, data ?? {})
+
+  // Windows learn about changes through one debounced event.
+  let provider: { emit(name: "changed", data: { at: number }): void } | undefined
+  let pendingEmit: ReturnType<typeof setTimeout> | undefined
+  const changed = () => {
+    if (pendingEmit) return
+    pendingEmit = setTimeout(() => {
+      pendingEmit = undefined
+      provider?.emit("changed", { at: Date.now() })
+    }, 400)
+  }
+
+  let restart: Restart | undefined
+  let updater: IdleUpdater | undefined
+  const cli = new Cli(ctx.cli.command)
   const manager = new Manager({
     configDir: configDir(),
     opencodeVersion: ctx.cli.version,
-    cli: new Cli(ctx.cli.command),
-    runtime: new Runtime(() => ctx.serverEndpoints.get("sidecar")),
+    cli,
+    runtime,
     catalogue,
     ids: { get: () => ids.value, set: (next) => ids.set(next) },
+    history: { get: () => history.value, set: (next) => history.set(next) },
+    autoUpdate: { get: () => flags.value, set: (next) => flags.set(next) },
+    lastEvent: (type) => events.get(type) ?? 0,
+    status: () => ({
+      restart: restart?.status ?? { state: "idle", requestedAt: 0, running: 0, reason: "", server: false, error: "" },
+      autoUpdate: updater?.status ?? { lastRun: 0, lastResult: "" },
+    }),
+  })
+  restart = new Restart({
+    running: () => runtime.running(),
+    changing: () => manager.changing,
+    updating: async () => (await runtime.list()).some((plugin) => plugin.source.type === "package" && Boolean(plugin.source.updating)),
+    relaunch: relaunchElectron,
+    restartServer: async () => {
+      // Restart only the server this app talks to: the CLI must report the same address as the app's endpoint.
+      const status = await cli.run(["service", "status"], 30_000)
+      const target = sameServer(status.output, ctx.serverEndpoints.get("sidecar")?.url)
+      if (!target.ok) return { ok: false, message: target.message }
+      const result = await cli.run(["service", "restart"], 120_000)
+      return { ok: result.ok, message: result.message }
+    },
+    changed,
+    log,
+  })
+  updater = new IdleUpdater({ manager, running: () => runtime.running(), changed, log })
+  updater.start()
+
+  const stop = new AbortController()
+  void runtime.follow((type) => {
+    events.set(type, Date.now())
+    if (type === "stream.connected" || type.startsWith("plugin.") || type.startsWith("config.")) changed()
+  }, stop.signal)
+  let watcher: FSWatcher | undefined
+  try {
+    watcher = watch(configDir(), (_, name) => {
+      if (name && /^opencode\.jsonc?$/.test(String(name))) changed()
+    })
+    watcher.on("error", () => watcher?.close())
+  } catch {
+    // No config directory yet: the event stream still reports the server's view.
+  }
+  ctx.onCleanup(() => {
+    stop.abort()
+    watcher?.close()
+    updater?.stop()
+    restart?.cancel()
+    if (pendingEmit) clearTimeout(pendingEmit)
   })
   const logged = <T>(name: string, run: () => Promise<T>) =>
     run().catch((error: unknown) => {
@@ -67,8 +163,9 @@ export function main(ctx: MainContext): void {
       return json(result)
     })
 
-  ctx.provide(ManagerIpc, {
-    snapshot: () => logged("snapshot", async () => json(await manager.state())),
+  provider = ctx.provide(ManagerIpc, {
+    snapshot: (input) => logged("snapshot", async () => json(await manager.state(input.scope ?? ""))),
+    projects: () => logged("projects", async () => json(await runtime.projects())),
     checkUpdates: (input) => logged("checkUpdates", async () => json(await manager.checkUpdates(input.refresh))),
     search: (input) => logged("search", async () => json(await catalogue.search(input as SearchInput, ctx.cli.version))),
     detail: (input) => logged("detail", async () => json(await catalogue.detail(input.name, ctx.cli.version, input.refresh))),
@@ -79,5 +176,14 @@ export function main(ctx: MainContext): void {
     update: (input) => mutation("update", () => manager.update(input.key, input.spec, input.version)),
     setEnabled: (input) => mutation("setEnabled", () => manager.setEnabled(input.id, input.enabled)),
     clearCache: () => logged("clearCache", async () => (await catalogue.clear(), true)),
+    setPolicy: (input) => mutation("setPolicy", () => manager.setPolicy(input.key, input.spec, input.policy)),
+    previewPolicy: (input) => logged("previewPolicy", async () => json(await manager.previewPolicy(input.key, input.spec, input.policy))),
+    setAutoUpdate: (input) => mutation("setAutoUpdate", () => manager.setAutoUpdate(input.key, input.spec, input.enabled)),
+    optionsInfo: (input) => logged("optionsInfo", async () => json(await manager.optionsInfo(input.key, input.spec))),
+    // The values are returned to the window that asked; they are never logged.
+    revealOptions: (input) => logged("revealOptions", async () => json((await manager.revealOptions(input.key, input.spec)) ?? null)),
+    setOptions: (input) => mutation("setOptions", () => manager.setOptions(input.key, input.spec, input.value, input.base)),
+    restart: (input) => logged("restart", async () => json(await restart.request(input.reason, input.whenIdle, input.server))),
+    cancelRestart: () => logged("cancelRestart", async () => json(restart.cancel())),
   })
 }

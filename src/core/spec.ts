@@ -182,3 +182,53 @@ export function satisfies(version: string, range: string): boolean | undefined {
     return comparators.every((comparator) => comparatorHolds(version, comparator))
   })
 }
+
+/**
+ * How a registry entry follows new releases, in the owner's terms:
+ * - `exact`: one version, never changes by itself;
+ * - `installed`: the bare name; stays on what OpenCode installed until an update is asked for;
+ * - `latest`: `name@latest`; OpenCode itself moves it to each new release (about every 24 hours);
+ * - `range`: `name@<range>`; OpenCode itself moves it within the range (about every 24 hours).
+ */
+export type VersionPolicy =
+  | { readonly kind: "exact"; readonly version: string }
+  | { readonly kind: "installed" }
+  | { readonly kind: "latest" }
+  | { readonly kind: "range"; readonly range: string }
+
+/** A range OpenCode resolves by itself: not an exact version, not a tag, and readable as an npm range. */
+export function isRange(range: string): boolean {
+  const text = range.trim()
+  if (text === "" || text === "latest" || isExactVersion(text) || TAG.test(text)) return false
+  return satisfies("0.0.0", text) !== undefined && /\d/.test(text)
+}
+
+export function policyOf(raw: string): VersionPolicy | undefined {
+  const spec = parseSpec(raw)
+  if (spec.kind !== "npm") return undefined
+  if (spec.pin === "exact") return { kind: "exact", version: spec.version }
+  if (spec.pin === "bare") return { kind: "installed" }
+  if (spec.range === "latest") return { kind: "latest" }
+  if (spec.pin === "auto") return { kind: "range", range: spec.range }
+  return undefined
+}
+
+/** The spec a policy writes for a package, or an error when the policy cannot be written as given. */
+export function specFor(name: string, policy: VersionPolicy): { spec: string; error: string } {
+  if (!isPackageName(name)) return { spec: "", error: `"${name}" is not a valid npm package name` }
+  if (policy.kind === "installed") return { spec: name, error: "" }
+  if (policy.kind === "latest") return { spec: `${name}@latest`, error: "" }
+  if (policy.kind === "exact") {
+    return isExactVersion(policy.version) ? { spec: `${name}@${policy.version.replace(/^v/, "")}`, error: "" } : { spec: "", error: `"${policy.version}" is not an exact version` }
+  }
+  return isRange(policy.range) ? { spec: `${name}@${policy.range.trim()}`, error: "" } : { spec: "", error: `"${policy.range}" is not a version range such as ^1.2.0 or ~1.2.0` }
+}
+
+/** The newest published version a range admits, skipping pre-releases unless the range names one. */
+export function maxSatisfying(versions: readonly string[], range: string): string {
+  const wantsPre = range.includes("-")
+  return versions
+    .filter((version) => (wantsPre || !version.includes("-")) && satisfies(version, range) === true)
+    .sort(compareVersions)
+    .pop() ?? ""
+}

@@ -5,6 +5,7 @@
 import { For, Show, createMemo, createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import type { InstalledEntry, PackageDetail } from "../types"
+import { confirmChange } from "./confirm"
 import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
 
@@ -61,14 +62,15 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
     const chosen = selected()
     if (!chosen) return
     const warnings = installWarnings(t, chosen, opencode())
-    const confirmed = await ctx.dialogs.confirm({
+    const choice = await confirmChange(ctx, {
       title: t("install.title", { name: props.name, version: chosen.version }),
       description: [t("install.description", { version: chosen.version }), ...warnings].join("\n\n"),
       confirm: t("install.confirm"),
       danger: chosen.compatibility.verdict === "incompatible" || chosen.compatibility.verdict === "range",
+      offerRestart: true,
     })
-    if (!confirmed) return
-    const result = await model.mutate(t("detail.install", { version: chosen.version }), (bridge) => bridge.install({ name: props.name, version: chosen.version }))
+    if (!choice) return
+    const result = await model.mutate(t("detail.install", { version: chosen.version }), (bridge) => bridge.install({ name: props.name, version: chosen.version }), false, choice.restart)
     if (result?.ok) props.onClose()
   }
 
@@ -78,14 +80,15 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
     if (!chosen || !current) return
     const to = `${current.name}@${chosen.version}`
     const warnings = installWarnings(t, chosen, opencode())
-    const confirmed = await ctx.dialogs.confirm({
+    const choice = await confirmChange(ctx, {
       title: t("switch.title", { name: current.name, version: chosen.version }),
       description: [t("switch.description", { from: current.spec, to }), t("update.description"), ...warnings].join("\n\n"),
       confirm: t("switch.confirm"),
       danger: chosen.compatibility.verdict === "incompatible" || chosen.compatibility.verdict === "range",
+      offerRestart: true,
     })
-    if (!confirmed) return
-    const result = await model.mutate(t("detail.switch", { version: chosen.version }), (bridge) => bridge.setVersion({ key: current.key, spec: current.spec, version: chosen.version }))
+    if (!choice) return
+    const result = await model.mutate(t("detail.switch", { version: chosen.version }), (bridge) => bridge.setVersion({ key: current.key, spec: current.spec, version: chosen.version }), false, choice.restart)
     if (result?.ok) props.onClose()
   }
 

@@ -50,6 +50,36 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
    allowed, 400 entries). Identical concurrent requests share one fetch, and npm search takes over if OpenDock
    fails with nothing cached. Each result carries provenance: source, time fetched, stale, fallback and error.
 
+9. **Version policies say whether anything updates by itself.** A registry entry is pinned (`name@1.2.3`),
+   unpinned (`name`), `name@latest` or a range. OpenCode 2.4.4 re-resolves `latest` and ranges about every
+   24 hours by itself; it never updates a pinned or unpinned entry. The policy dialog previews the spec it writes
+   and the version OpenCode is expected to run before anything is written. An exact version or range must match
+   a published version first.
+10. **The manager's own automatic updates are opt-in per plugin.** "Update when idle" exists only for an
+    unpinned global entry, is off by default, runs only while Desktop is open and no session runs (10 minutes
+    after start, then every 6 hours) and goes through the same `update` path as the button. The switch is
+    dropped as soon as the entry is no longer unpinned, however that happens, so it never comes back by itself.
+11. **Restart is two different things, and only one is the default.** Relaunching Desktop (`app.relaunch()` and
+    `app.quit()`) restarts its windows and every plugin's Desktop part. It does not restart the background
+    server: with Desktop's "Keep running in the background" (on by default) the server, its sessions, terminals
+    and MCP servers outlive the app. An opt-in switch runs the official `opencode service restart` first, after
+    checking that `opencode service status` names the same server the app uses. Both refuse while a session
+    runs, a change is in progress, a plugin is installing, or the server cannot be asked; "when idle" waits for
+    two idle checks in a row.
+12. **Options are edited where they live.** A plugin's `options` object is validated against the JSON Schema
+    its package declares in `package.json` `opencode.options` (inline, or a path inside the package, read without
+    running any code). Without one, it is checked as a JSON object. Credential-like values are masked in the
+    window, restored from the config on save, and never copied into the rollback history, which keeps the last
+    ten values per plugin. A save is refused when the config changed since the editor opened.
+13. **The list follows changes by itself.** Main follows the server's event stream (event types only, never
+    payloads) and watches the global config directory, and tells windows `changed`; windows also poll every
+    2 seconds while anything is loading or a restart waits.
+14. **Version facts are kept apart.** Each entry shows the configured spec, the version OpenCode has on disk for
+    that spec (read from its package cache, never run) and the version the server reports loaded, and names
+    a restart when a newer copy is installed than the one loaded.
+15. **Scope.** The global config is always shown; a project the server knows can be added. Project entries are
+    edited in the project's own `opencode.json(c)`; install and enable/disable write the global config only.
+
 ## IPC naming constraint
 
 The window's Ipc client already defines `state()` and `on()`. A contract method with either name is silently

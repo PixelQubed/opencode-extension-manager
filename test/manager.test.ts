@@ -50,8 +50,10 @@ class FakeCli {
 class FakeRuntime {
   failing = new Set<string>()
   updates: string[][] = []
-  async list(): Promise<RuntimePlugin[]> {
-    const set = await readConfig(dir)
+  async list(directory?: string): Promise<RuntimePlugin[]> {
+    const global = await readConfig(dir)
+    const project = directory ? await readConfig(directory) : undefined
+    const set = { entries: [...global.entries, ...(project?.entries ?? [])], sequence: [...global.sequence, ...(project?.sequence ?? [])] }
     const out: RuntimePlugin[] = []
     for (const entry of set.entries) {
       // Directives, and bare ids such as a re-enabling "a", are not packages in this fake.
@@ -71,6 +73,9 @@ class FakeRuntime {
   async check() {
     return []
   }
+  async gui() {
+    return undefined
+  }
   async update(targets: string[]) {
     this.updates.push(targets)
   }
@@ -85,6 +90,9 @@ let cli: FakeCli
 let runtime: FakeRuntime
 let ids: Record<string, string>
 let manager: Manager
+let cache = ""
+let history: Record<string, { at: number; options: unknown }[]>
+let flags: Record<string, boolean>
 const configPath = () => join(dir, "opencode.json")
 const plugins = async () => (JSON.parse(await readFile(configPath(), "utf8")) as { plugins: unknown[] }).plugins
 
@@ -96,6 +104,9 @@ beforeEach(async () => {
   cli = new FakeCli(configPath)
   runtime = new FakeRuntime()
   ids = {}
+  history = {}
+  flags = {}
+  cache = join(dir, "cache")
   manager = new Manager({
     configDir: dir,
     opencodeVersion: "2.4.4",
@@ -103,6 +114,10 @@ beforeEach(async () => {
     runtime: runtime as never,
     catalogue: catalogue as never,
     ids: { get: () => ids, set: (next) => void (ids = next) },
+    cache,
+    history: { get: () => history as never, set: (next) => void (history = next) },
+    autoUpdate: { get: () => flags, set: (next) => void (flags = next) },
+    lastEvent: () => Date.now(),
     pollMs: 5,
     settleMs: 300,
   })
@@ -262,4 +277,155 @@ test("an unpinned entry the server reports current is not updated", async () => 
   const result = await manager.update(await keyOf("opencode-b"), "opencode-b", "")
   expect(result).toMatchObject({ ok: true, stages: { command: "skipped", runtime: "unchanged" } })
   expect(runtime.updates).toEqual([])
+})
+
+/** Puts a package where OpenCode installs it for a spec: `<cache>/npm/<name>@<range or latest>/<stamp>/node_modules/<name>`. */
+async function installCopy(name: string, range: string, version: string, extra: Record<string, unknown> = {}) {
+  const root = join(cache, "npm", `${name}@${range}`, "1700000000000", "node_modules", name)
+  await mkdir(root, { recursive: true })
+  await writeFile(join(root, "package.json"), JSON.stringify({ name, version, ...extra }))
+}
+
+describe("version policy", () => {
+  test("unpinning writes the bare name, keeps options, and turns nothing automatic on", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [{ package: "opencode-a@1.0.0", options: { x: 1 } }] }))
+    const result = await manager.setPolicy(await keyOf("opencode-a@1.0.0"), "opencode-a@1.0.0", { kind: "installed" })
+    expect(result).toMatchObject({ ok: true, revert: "opencode-a@1.0.0" })
+    expect(result.message).toContain("keeps this version")
+    expect(await plugins()).toEqual([{ package: "opencode-a", options: { x: 1 } }])
+    expect(result.state.entries[0]).toMatchObject({ pin: "bare", autoUpdate: "off" })
+  })
+
+  test("latest and ranges are marked as updated by OpenCode", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0", "opencode-b@1.0.0"] }))
+    const latest = await manager.setPolicy(await keyOf("opencode-a@1.0.0"), "opencode-a@1.0.0", { kind: "latest" })
+    expect(latest.message).toContain("about once a day")
+    const range = await manager.setPolicy(await keyOf("opencode-b@1.0.0"), "opencode-b@1.0.0", { kind: "range", range: "^1.0.0" })
+    expect(range.ok).toBe(true)
+    expect(await plugins()).toEqual(["opencode-a@latest", "opencode-b@^1.0.0"])
+    expect(range.state.entries.map((entry) => entry.autoUpdate)).toEqual(["opencode", "opencode"])
+  })
+
+  test("a range or version nothing published matches is refused without writing", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0"] }))
+    const key = await keyOf("opencode-a@1.0.0")
+    expect((await manager.setPolicy(key, "opencode-a@1.0.0", { kind: "range", range: "^3.0.0" })).message).toContain("No published version")
+    expect((await manager.setPolicy(key, "opencode-a@1.0.0", { kind: "exact", version: "1.5.0" })).message).toContain("not published")
+    expect((await manager.setPolicy(key, "opencode-a@1.0.0", { kind: "range", range: "latest-ish" })).ok).toBe(false)
+    expect(await plugins()).toEqual(["opencode-a@1.0.0"])
+  })
+
+  test("the preview predicts the installed copy for unpinning, npm's latest when none is installed", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0", "opencode-b@1.0.0"] }))
+    await installCopy("opencode-a", "latest", "1.1.0")
+    const a = await manager.previewPolicy(await keyOf("opencode-a@1.0.0"), "opencode-a@1.0.0", { kind: "installed" })
+    expect(a).toMatchObject({ spec: "opencode-a", predicted: "1.1.0", basis: "installed", error: "" })
+    const b = await manager.previewPolicy(await keyOf("opencode-b@1.0.0"), "opencode-b@1.0.0", { kind: "installed" })
+    expect(b).toMatchObject({ predicted: "2.0.0", basis: "npm" })
+    const range = await manager.previewPolicy(await keyOf("opencode-b@1.0.0"), "opencode-b@1.0.0", { kind: "range", range: "~1.0.0" })
+    expect(range).toMatchObject({ spec: "opencode-b@~1.0.0", predicted: "1.0.0", basis: "range" })
+  })
+
+  test("the idle-update switch applies to bare entries only and changes no config", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0", "opencode-b"] }))
+    expect((await manager.setAutoUpdate(await keyOf("opencode-a@1.0.0"), "opencode-a@1.0.0", true)).ok).toBe(false)
+    const on = await manager.setAutoUpdate(await keyOf("opencode-b"), "opencode-b", true)
+    expect(on.ok).toBe(true)
+    expect(on.state.entries.find((entry) => entry.spec === "opencode-b")?.autoUpdate).toBe("manager")
+    expect(await plugins()).toEqual(["opencode-a@1.0.0", "opencode-b"])
+    await manager.setAutoUpdate(await keyOf("opencode-b"), "opencode-b", false)
+    expect(flags).toEqual({})
+  })
+
+  test("pinning turns the idle-update switch off, so unpinning again leaves it off", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-b"] }))
+    await manager.setAutoUpdate(await keyOf("opencode-b"), "opencode-b", true)
+    await manager.setPolicy(await keyOf("opencode-b"), "opencode-b", { kind: "exact", version: "1.0.0" })
+    expect(flags).toEqual({})
+    const again = await manager.setPolicy(await keyOf("opencode-b@1.0.0"), "opencode-b@1.0.0", { kind: "installed" })
+    expect(again.state.entries[0]).toMatchObject({ pin: "bare", autoUpdate: "off" })
+  })
+
+  test("a pin written by hand also turns the switch off for good", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-b"] }))
+    await manager.setAutoUpdate(await keyOf("opencode-b"), "opencode-b", true)
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-b@1.0.0"] }))
+    await manager.state()
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-b"] }))
+    expect((await manager.state()).entries[0]).toMatchObject({ autoUpdate: "off" })
+  })
+})
+
+describe("options", () => {
+  test("secrets are masked, kept on save, and never copied into the history", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [{ package: "opencode-a@1.0.0", options: { apiKey: "sk-secret", level: 1 } }] }))
+    const key = await keyOf("opencode-a@1.0.0")
+    const info = await manager.optionsInfo(key, "opencode-a@1.0.0")
+    expect(info.options).toEqual({ apiKey: "«hidden»", level: 1 })
+    expect(info.secrets).toBe(1)
+    const saved = await manager.setOptions(key, "opencode-a@1.0.0", { apiKey: "«hidden»", level: 2 }, info.options as never)
+    expect(saved.ok).toBe(true)
+    expect(await plugins()).toEqual([{ package: "opencode-a@1.0.0", options: { apiKey: "sk-secret", level: 2 } }])
+    expect(JSON.stringify(history)).not.toContain("sk-secret")
+    expect(Object.values(history)[0]?.[0]?.options).toEqual({ apiKey: "«hidden»", level: 1 })
+    expect(await manager.revealOptions(key, "opencode-a@1.0.0")).toEqual({ apiKey: "sk-secret", level: 2 })
+  })
+
+  test("a moved secret, a stale editor and an invalid value are refused", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [{ package: "opencode-a@1.0.0", options: { token: "t-1" } }] }))
+    const key = await keyOf("opencode-a@1.0.0")
+    const base = (await manager.optionsInfo(key, "opencode-a@1.0.0")).options as never
+    expect((await manager.setOptions(key, "opencode-a@1.0.0", { renamed: "«hidden»" }, base)).message).toContain("type it again")
+    expect((await manager.setOptions(key, "opencode-a@1.0.0", { token: "«hidden»", x: 1 }, { token: "other" })).message).toContain("changed in the config")
+    expect((await manager.setOptions(key, "opencode-a@1.0.0", [1] as never, base)).ok).toBe(false)
+    expect(await plugins()).toEqual([{ package: "opencode-a@1.0.0", options: { token: "t-1" } }])
+  })
+
+  test("a declared schema is enforced, and removing options restores the plain string", async () => {
+    await writeFile(join(pluginDir, "package.json"), JSON.stringify({
+      name: "local-plugin",
+      version: "0.1.0",
+      opencode: { options: { type: "object", properties: { level: { type: "integer", minimum: 1 } }, additionalProperties: false } },
+    }))
+    await writeFile(configPath(), JSON.stringify({ plugins: [pluginDir] }))
+    const key = await keyOf(pluginDir)
+    const info = await manager.optionsInfo(key, pluginDir)
+    expect(info).toMatchObject({ schemaSource: "package.json", installedVersion: "0.1.0", options: undefined })
+    const bad = await manager.setOptions(key, pluginDir, { level: 0, other: true }, null)
+    expect(bad.message).toContain("/level must be at least 1")
+    expect(bad.message).toContain("/other")
+    expect((await manager.setOptions(key, pluginDir, { level: 2 }, null)).ok).toBe(true)
+    expect(await plugins()).toEqual([{ package: pluginDir, options: { level: 2 } }])
+    expect((await manager.setOptions(key, pluginDir, null, { level: 2 })).ok).toBe(true)
+    expect(await plugins()).toEqual([pluginDir])
+  })
+})
+
+describe("status and scope", () => {
+  test("a newer installed copy than the loaded one asks for a restart", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0"] }))
+    await installCopy("opencode-a", "1.0.0", "1.0.0")
+    const ok = (await manager.state()).entries[0]!
+    expect(ok).toMatchObject({ installedVersion: "1.0.0", runtimeVersion: "1.0.0", restartReason: "" })
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-b"] }))
+    await installCopy("opencode-b", "latest", "10.0.0")
+    expect((await manager.state()).entries[0]).toMatchObject({ installedVersion: "10.0.0", runtimeVersion: "9.9.9", restartReason: "stale" })
+  })
+
+  test("a project's entries are listed with their scope and removed from the project file only", async () => {
+    const project = join(dir, "project")
+    await mkdir(project)
+    await writeFile(join(project, "opencode.json"), JSON.stringify({ plugins: ["opencode-p@1.0.0"] }))
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0"] }))
+    const state = await manager.state(project)
+    expect(state.scope).toBe(project)
+    const entry = state.entries.find((candidate) => candidate.spec === "opencode-p@1.0.0")!
+    expect(entry).toMatchObject({ scope: project, status: "active" })
+    expect((await manager.state()).entries.map((candidate) => candidate.spec)).toEqual(["opencode-a@1.0.0"])
+    const removed = await manager.remove(entry.key, entry.spec)
+    expect(removed.ok).toBe(true)
+    expect(cli.calls).toEqual([])
+    expect(JSON.parse(await readFile(join(project, "opencode.json"), "utf8")).plugins).toEqual([])
+    expect(await plugins()).toEqual(["opencode-a@1.0.0"])
+  })
 })
