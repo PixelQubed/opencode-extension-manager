@@ -1,0 +1,8 @@
+node_modules/
+coverage/
+*.log
+.env
+.env.*
+/.worktrees/
+/.qualification/
+# dist/gui-experimental.cjs stays tracked: OpenCode loads the prebuilt GUI bundle without a build step.
