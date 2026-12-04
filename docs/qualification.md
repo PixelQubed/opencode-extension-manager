@@ -110,6 +110,33 @@ isolated profile; covered by `test/restart.test.ts`), the project scope selector
 own config is known to the server; covered by `test/manager.test.ts`), and a plugin with a declared options
 schema (none of the test packages declares one; covered by unit tests).
 
+## Milestone 2: sources and catalogue qualification (2026-12-04)
+
+Continuation from `9ad95466d9e41251225e56ec390d4bebcc8e5094`, Windows 11, OpenCode Desktop and
+service 2.4.4. The Desktop used `.qualification` and the development checkout; the live installation remained on
+the packed stable build. The source fixture was restored byte-for-byte after the checks.
+
+| Check | Result and evidence |
+| --- | --- |
+| Source management | PASS: added and read the loopback manifest (2 valid, 2 invalid entries); renamed, disabled, re-enabled, refreshed and removed it. Removal prompted that installed plugins remain, and Discover returned to OpenDock. The existing installed entries remained present. |
+| Provenance after rename | Initially FAIL: cached result rows and Git confirmation used the old source label. Fixed by applying the current source label to cached results. Rechecked in the relaunched isolated Desktop: the cached result displayed the renamed source. A regression test covers the same cache hit. |
+| Git confirmation | PASS through confirmation: the host resolved `github:PixelQubed/sbox-knowledge-mcp` to commit `16c837520cb0ece9a77cdc9508fea3da02cbd3bf`; the preview and confirmation named the exact pin, source and code-execution risk. Unpinning displayed a moving-reference warning. The preview and successful-install status wording was corrected to distinguish a moving ref from automatic branch updates; bare Git status is covered by a fake-runtime test. Cancelled; no Git package was installed. Actual Git installation/runtime remains unverified because no test Git package was authorised. |
+| Added-source npm warning | Initially FAIL: a single-source result claimed no built-in catalogue knew a package even though OpenDock listed it. The wording now limits the claim to the current view. Rechecked the confirmation using a temporary manifest entry for `@plannotator/opencode@0.29.18`; it named the source, explained other catalogues may not have been checked, and was cancelled. No npm package was installed. |
+| Compatibility filtering | PASS for the fixture: V2 showed the known V2 npm entry and excluded the Git entry with unknown compatibility; Any showed both. Desktop UI returned no matching entries for this fixture. The filters are based on declared metadata, not proof a package runs. |
+| Redirect review | Initially FAIL: fetch followed a redirect before checking the final response URL. Added `redirect: error` for added catalogue reads. A real loopback regression test verifies the redirect target receives no request; all redirects are refused, including otherwise legitimate ones. This test ran in Bun, not against an external HTTPS server. |
+| Private networks and untrusted metadata | WARN: direct HTTPS source URLs can address private networks, and DNS is neither IP-range-filtered nor pinned. Redirect rejection is not a network-isolation boundary. Source URLs including query strings are stored and requested; do not put secrets in them. Catalogue labels, version claims and install targets are untrusted, and READMEs may load remote images through the host Markdown component. Use trusted sources and network isolation where necessary; no comprehensive Markdown sanitisation or DNS-rebinding test was performed. |
+| Automated verification | PASS: `bun run check` in the feature checkout, Bun 1.3.14: TypeScript, 138 tests and Vite build; 0 test failures. Focused regressions cover the rename cache, the unfollowed loopback redirect, and the status message for a bare Git spec. |
+| Housekeeping | PASS: restored the temporary manifest to SHA-256 `1528921A73414CCCB7349A2DE675F44447EE5E41281B84EEDFB4572DFF51F53B`; after confirming no active test sessions, stopped the isolated Desktop, isolated service and loopback fixture server by verified process identity. Removed the verified empty qualification-created `Documents/Default Project`. Live Desktop and service remained running. |
+
+The live server configuration hash changed during this continuation (from `439449b0b856...` to
+`3ee3d2156659...`; last modified 23:33:26 UTC). This qualification did not intentionally write it; the writer
+and cause are unverified, so it was not restored or overwritten. Its current manager registration still points to
+the packed `0.1.0-4bd12c2d` installation, the terminal configuration hash was unchanged, and the live Desktop
+and service remained running. This is not evidence that every live setting was unchanged.
+
+The catalogue security review does **not** establish a private-network boundary or guarantee that third-party
+metadata and Markdown are safe. Publishing and live deployment were outside this qualification.
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a

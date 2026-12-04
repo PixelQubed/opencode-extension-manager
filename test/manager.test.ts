@@ -448,6 +448,13 @@ describe("install from Git", () => {
     expect((await manager.installGit("github:o/r#main")).message).toMatch(/may update it by itself/)
   })
 
+  test("does not claim a bare Git spec updates itself", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [] }))
+    const result = await manager.installGit("github:o/r")
+    expect(result.message).toMatch(/without a commit pin/)
+    expect(result.message).not.toMatch(/update it by itself/)
+  })
+
   test("refuses anything but a GitHub or GitLab spec", async () => {
     await writeFile(configPath(), JSON.stringify({ plugins: [] }))
     for (const spec of ["opencode-a", "https://example.com/o/r", "git+ssh://host/o/r"]) expect((await manager.installGit(spec)).ok).toBe(false)
