@@ -16,9 +16,11 @@ Discover searches **sources**. Open **Sources…** under Discover to see them, a
 Adding a source **only reads a list**:
 
 - It downloads JSON over HTTPS. Plain `http://` is accepted only on this machine's loopback address (`localhost`, `127.0.0.1`, `[::1]`), for a catalogue served locally.
-- A reply is limited to 1 MiB and 1000 plugins. A redirect to an address that could not be added (for example plain HTTP elsewhere) is refused.
+- A reply is limited to 1 MiB and 1000 plugins. Catalogue redirects are refused before following them; use the final address directly.
 - It never clones a repository, runs a script or installs anything. Nothing it lists is installed until you choose a plugin and confirm.
-- Addresses containing a user name or password are refused. The manager stores no credentials for sources, so private repositories and authenticated catalogues are not supported.
+- HTTPS addresses can point at private networks; hostnames are resolved by the runtime without IP-range filtering or DNS pinning. Add only sources you trust and use network isolation when internal services must not be reachable. HTTPS and the redirect policy are not a private-network boundary.
+- Package READMEs are rendered by the host Markdown component and can include remote images; opening one can contact those image hosts. Catalogue text and version claims are untrusted; listing a package does not verify its identity or safety. Review the target before confirming an install.
+- Addresses containing a user name or password are refused. The address is stored and requested as entered, including its query string: do not put tokens or other secrets in it. The manager provides no separate authentication for private repositories or catalogues.
 - The stored list holds only each source's address, name and on/off state, in the manager's plugin storage. Listings are cached with the catalogue cache (`<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`).
 
 Removing a source stops Discover listing its plugins. Plugins already installed from it stay installed: a source only lists plugins, it does not own them.
@@ -30,13 +32,13 @@ Every install asks first and names the sources that list the plugin.
 **npm packages** open the usual details dialog, with versions and compatibility read from npm.
 
 - The confirmation names the listing sources.
-- When only sources you added list the package, the confirmation shows a warning, because no built-in catalogue knows the package.
+- When the current result is listed only by sources you added, the confirmation shows a warning. Other catalogues may not have been searched, so absence from this view does not establish that they do not list the package.
 
 **Git plugins** open a dialog that shows the exact spec OpenCode will be given.
 
 - The manager asks the host (GitHub's or GitLab's public API) which commit the ref names now, and offers to pin the install to that commit.
 - A pinned spec (`github:owner/repo#<40-hex commit>`) never updates by itself.
-- An unpinned spec follows its branch: OpenCode re-reads it and may update it by itself. The dialog warns about this.
+- An unpinned spec can resolve to a different commit later. Branch references may update automatically; a bare Git spec follows its installed copy until an update. The dialog warns about the moving reference.
 - When the host cannot say which commit it is (because of a rate limit, a private repository or another host), the install follows the ref as written, and the dialog says so.
 - Installing runs `opencode plugin add <spec>`. Only GitHub and GitLab specs are accepted.
 

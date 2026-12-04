@@ -247,9 +247,11 @@ export function matches(item: CatalogueItem, query: string): boolean {
 
 const TIMEOUT = 12_000
 
-/** Fetches JSON from a source, size-limited, refusing a redirect to an address a source could not have been given. */
+/** Fetches size-limited JSON from a source without following redirects. */
 async function getJson(label: string, url: string, fetchImpl: Fetch): Promise<unknown> {
-  const response = await request(label, url, { timeoutMs: TIMEOUT, headers: { accept: "application/json" } }, fetchImpl)
+  // Reject redirects in the transport, before a remote server can trigger a second request to another
+  // origin or a private address. A post-fetch response.url check alone is too late.
+  const response = await request(label, url, { timeoutMs: TIMEOUT, redirect: "error", headers: { accept: "application/json" } }, fetchImpl)
   if (response.url) {
     let final: URL | undefined
     try {

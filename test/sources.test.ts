@@ -157,6 +157,26 @@ describe("reading sources", () => {
     await expect(readSource(manifestSource, fetchOf({ "https://example.com/c.json": () => response }).impl)).rejects.toThrow(/redirected/)
   })
 
+  test("never follows a catalogue redirect to a second loopback endpoint", async () => {
+    let reached = 0
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req) {
+        if (new URL(req.url).pathname === "/redirect") return new Response(null, { status: 302, headers: { location: "/target" } })
+        reached++
+        return json({ opencodeCatalogue: 1, plugins: [] })
+      },
+    })
+    try {
+      const source = { ...manifestSource, url: `http://127.0.0.1:${server.port}/redirect` }
+      await expect(readSource(source)).rejects.toThrow()
+      expect(reached).toBe(0)
+    } finally {
+      server.stop(true)
+    }
+  })
+
   test("resolves a commit, or says nothing when the host does not", async () => {
     const github = fetchOf({ "https://api.github.com/repos/o/r/commits/main": () => new Response(SHA) })
     expect(await resolveCommit("github:o/r#main", github.impl)).toBe(SHA)
@@ -208,6 +228,16 @@ describe("searching sources", () => {
     expect(result.provenance.error).toMatch(/owner\/repo/)
     expect(result.bySource?.find((status) => status.id === "src-2")?.error).toMatch(/neither/)
     expect(result.bySource?.find((status) => status.id === "src-1")).toMatchObject({ count: 2, error: "" })
+  })
+
+  test("cached listings use the renamed source in result provenance", async () => {
+    const fake = fetchOf({ "https://example.com/c.json": () => json({ opencodeCatalogue: 1, plugins: [{ git: "github:o/b" }] }) })
+    const catalogue = new Catalogue(opendock as never, npm as never, memoryStore(), { fetch: fake.impl })
+    await catalogue.search({ query: "", source: manifestSource.id }, "2.4.4", [manifestSource])
+    const renamed = { ...manifestSource, label: "Renamed" }
+    const result = await catalogue.search({ query: "", source: renamed.id }, "2.4.4", [renamed])
+    expect(result.items[0]!.sources?.[0]?.label).toBe("Renamed")
+    expect(fake.calls).toHaveLength(1)
   })
 
   test("a disabled or removed source is refused by name", async () => {

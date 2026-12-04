@@ -292,7 +292,12 @@ export class Catalogue {
 
   private async searchListing(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
     const read = await this.listing(source, Boolean(input.refresh))
-    let items = read.listing.plugins.map((plugin) => plugin.item).filter((item) => matches(item, input.query))
+    // Source labels can change while the listing remains cached. The current owner-controlled label is
+    // authoritative for provenance, including install confirmations.
+    let items: CatalogueItem[] = read.listing.plugins.map(({ item }) => ({
+      ...item,
+      sources: item.sources?.map((listed) => listed.id === source.id ? { ...listed, label: source.label } : listed),
+    })).filter((item) => matches(item, input.query))
     if (input.category) items = items.filter((item) => item.categoryLabel.toLowerCase() === input.category!.toLowerCase())
     // npm entries learn their compatibility from npm, as npm search results do; Git entries stay unknown.
     const npmItems = await this.enrich(items.filter((item) => !item.git), opencodeVersion)

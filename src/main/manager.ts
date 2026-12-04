@@ -364,7 +364,9 @@ export class Manager {
         runtime.stage === "succeeded"
           ? pinned
             ? `${entry.spec} is installed, pinned to a commit, and active.`
-            : `${entry.spec} is installed and active. It follows ${parseSpec(entry.spec).range || "the default branch"}, so OpenCode may update it by itself.`
+            : parseSpec(entry.spec).pin === "auto"
+              ? `${entry.spec} is installed and active. It follows ${parseSpec(entry.spec).range}, so OpenCode may update it by itself.`
+              : `${entry.spec} is installed and active without a commit pin. A later install or update may select a different commit.`
           : runtime.stage === "failed"
             ? `${entry.spec} is installed but failed to load: ${runtime.error}`
             : `${entry.spec} is in the config, but the server has not reported loading it yet.`
