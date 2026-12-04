@@ -4,16 +4,18 @@
  */
 import { For, Show, createMemo, createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
-import type { InstalledEntry, PackageDetail } from "../types"
+import type { CatalogueItem, InstalledEntry, PackageDetail } from "../types"
 import { confirmChange } from "./confirm"
 import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
+import { listedBy, onlyAdded } from "./sources"
 
-export function openDetail(ctx: Context, model: Model, name: string, entry: InstalledEntry | undefined) {
-  ctx.dialogs.open((dialog) => <DetailDialog ctx={ctx} model={model} name={name} entry={entry} onClose={() => dialog.close()} />)
+/** `item` is the catalogue row it was opened from, when there is one: it says which sources list the plugin. */
+export function openDetail(ctx: Context, model: Model, name: string, entry: InstalledEntry | undefined, item?: CatalogueItem) {
+  ctx.dialogs.open((dialog) => <DetailDialog ctx={ctx} model={model} name={name} entry={entry} item={item} onClose={() => dialog.close()} />)
 }
 
-function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: InstalledEntry | undefined; onClose: () => void }) {
+function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: InstalledEntry | undefined; item?: CatalogueItem; onClose: () => void }) {
   const { ctx, model } = props
   const ui = ctx.ui
   const t = ctx.t
@@ -62,11 +64,17 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
     const chosen = selected()
     if (!chosen) return
     const warnings = installWarnings(t, chosen, opencode())
+    const listed = props.item ? listedBy(props.item) : ""
+    const third = props.item ? onlyAdded(props.item) : false
     const choice = await confirmChange(ctx, {
       title: t("install.title", { name: props.name, version: chosen.version }),
-      description: [t("install.description", { version: chosen.version }), ...warnings].join("\n\n"),
+      description: [
+        t("install.description", { version: chosen.version }),
+        ...(listed ? [t(third ? "install.listedByAdded" : "install.listedBy", { sources: listed })] : []),
+        ...warnings,
+      ].join("\n\n"),
       confirm: t("install.confirm"),
-      danger: chosen.compatibility.verdict === "incompatible" || chosen.compatibility.verdict === "range",
+      danger: third || chosen.compatibility.verdict === "incompatible" || chosen.compatibility.verdict === "range",
       offerRestart: true,
     })
     if (!choice) return
@@ -162,6 +170,12 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
                     <ui.IconButton icon="refresh" size="small" label={t("refresh")} busy={loading()} onClick={() => void load(true)} />
                   </ui.Tooltip>
                 </div>
+                <Show when={props.item && listedBy(props.item)}>
+                  <div class="oxm-muted" data-tone={props.item && onlyAdded(props.item) ? "warn" : undefined}>
+                    {t("discover.listedBy", { sources: props.item ? listedBy(props.item) : "" })}
+                    {new Set((props.item?.sources ?? []).map((source) => source.version).filter(Boolean)).size > 1 ? ` · ${t("detail.versionsDiffer")}` : ""}
+                  </div>
+                </Show>
                 <Show when={current().error}>
                   <div class="oxm-banner" data-tone="danger">{t("detail.npmFailed", { error: current().error })}</div>
                 </Show>

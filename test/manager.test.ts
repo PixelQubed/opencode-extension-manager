@@ -429,3 +429,28 @@ describe("status and scope", () => {
     expect(await plugins()).toEqual(["opencode-a@1.0.0"])
   })
 })
+
+describe("install from Git", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567"
+  test("installs the confirmed spec and refuses the same repository twice", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [] }))
+    const result = await manager.installGit(`github:o/r#${SHA}`)
+    expect(result).toMatchObject({ ok: true, stages: { command: "succeeded", config: "succeeded", runtime: "succeeded" } })
+    expect(result.message).toMatch(/pinned to a commit/)
+    expect(await plugins()).toEqual([`github:o/r#${SHA}`])
+    const again = await manager.installGit("https://github.com/O/R#main")
+    expect(again).toMatchObject({ ok: false, stages: { command: "skipped" } })
+    expect(cli.calls.filter((call) => call[1] === "add")).toHaveLength(1)
+  })
+
+  test("says when the install follows a branch", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [] }))
+    expect((await manager.installGit("github:o/r#main")).message).toMatch(/may update it by itself/)
+  })
+
+  test("refuses anything but a GitHub or GitLab spec", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [] }))
+    for (const spec of ["opencode-a", "https://example.com/o/r", "git+ssh://host/o/r"]) expect((await manager.installGit(spec)).ok).toBe(false)
+    expect(cli.calls).toHaveLength(0)
+  })
+})

@@ -41,7 +41,12 @@ export interface CatalogueItem {
   readonly version?: string
   readonly published?: string
   readonly page: string
-  readonly source: "opendock" | "npm"
+  /** The id of the source the item came from (`opendock`, `npm` or an added source). */
+  readonly source: string
+  /** Every source that lists it, with the version each names; set when sources were merged or for added sources. */
+  readonly sources?: readonly { readonly id: string; readonly label: string; readonly version: string }[]
+  /** The Git spec to install from, for a plugin a source lists from Git rather than npm. */
+  readonly git?: string
 }
 
 export interface Category {
@@ -52,7 +57,8 @@ export interface Category {
 
 /** Where catalogue data came from, so the page never presents a fallback or a stale copy as live data. */
 export interface Provenance {
-  readonly source: "opendock" | "npm"
+  /** A source id, or `all` for the merged view. */
+  readonly source: string
   /** Epoch milliseconds the data was fetched. */
   readonly fetchedAt: number
   /** True when served from cache after the live request failed. */
@@ -65,7 +71,8 @@ export interface Provenance {
 
 export interface SearchInput {
   readonly query: string
-  readonly source: "opendock" | "npm"
+  /** A source id, or `all` for every enabled source merged. */
+  readonly source: string
   readonly category?: string
   readonly generation?: "v2" | "desktop"
   readonly sort?: "score" | "downloads" | "stars" | "trending" | "updated"
@@ -77,6 +84,39 @@ export interface SearchResult {
   readonly total: number
   readonly categories: readonly Category[]
   readonly provenance: Provenance
+  /** Per source, for the merged view: what each contributed or why it failed. */
+  readonly bySource?: readonly SourceStatus[]
+}
+
+/** The answer to adding, editing or removing a source. */
+export interface SourceEdited {
+  readonly ok: boolean
+  readonly error: string
+  readonly sources: readonly SourceStatus[]
+}
+
+/** A Git spec and the commit its ref names now; `pinned` is empty when the host could not say. */
+export interface GitPin {
+  readonly spec: string
+  readonly commit: string
+  readonly pinned: string
+}
+
+/** A source as the page lists it, with the outcome of its last read. */
+export interface SourceStatus {
+  readonly id: string
+  readonly kind: "opendock" | "npm" | "manifest" | "git"
+  readonly label: string
+  readonly url: string
+  readonly enabled: boolean
+  readonly builtin: boolean
+  /** Plugins it listed at the last read; undefined before one. */
+  readonly count?: number
+  /** Entries it listed that were not valid and were left out. */
+  readonly skipped?: number
+  readonly fetchedAt: number
+  readonly stale: boolean
+  readonly error: string
 }
 
 export interface VersionInfo {

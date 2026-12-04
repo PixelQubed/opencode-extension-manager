@@ -29,7 +29,8 @@ import type { Catalogue } from "../core/catalogue"
 import { describe } from "../core/http"
 import { type Json, type JsonObject, hasPlaceholder, mask, unmask, validate } from "../core/options"
 import { disableRule, enableRule, evaluateRules, exactDisableRules, isControlSpec, parseControl } from "../core/rules"
-import { type VersionPolicy, isExactVersion, isPackageName, maxSatisfying, newer, parseSpec, policyOf, specFor } from "../core/spec"
+import { parseGitLocation, sameRepository } from "../core/sources"
+import { type VersionPolicy, isExactVersion, isGitSpec, isPackageName, maxSatisfying, newer, parseSpec, policyOf, specFor } from "../core/spec"
 import type { InstalledEntry, ManagerState, Mutation, OptionsInfo, PolicyPreview, RestartStatus, Stage, UpdateCheck } from "../types"
 import { type Cli, classify } from "./cli"
 import { type ConfigSet, type Edit, type Entry, arrayKey, arrayLength, editConfig, optionsEdit, readConfig, serialise, specPath, targetFile } from "./config"
@@ -331,6 +332,43 @@ export class Manager {
             ? `${target} is installed but failed to load: ${runtime.error}`
             : `${target} is in the config, but the server has not reported loading it yet.`
       return this.result(ok, message, { command, config: "succeeded", runtime: runtime.stage }, cli.output, "", waited.snapshot)
+    })
+  }
+
+  /**
+   * Installs a plugin from a Git repository, given the exact spec the owner confirmed (normally pinned to a commit).
+   * Only GitHub and GitLab repositories are accepted, the same ones a source can list.
+   */
+  installGit(spec: string): Promise<Mutation> {
+    return this.exclusive(async () => {
+      const target = spec.trim()
+      if (!isGitSpec(target) || !parseGitLocation(target)) {
+        return this.result(false, `"${target}" is not a GitHub or GitLab repository spec.`, { command: "skipped", config: "unchanged", runtime: "skipped" })
+      }
+      const before = await readConfig(this.options.configDir)
+      const existing = before.entries.find((entry) => parseSpec(entry.spec).kind === "git" && sameRepository(entry.spec, target))
+      if (existing) return this.result(false, `That repository is already configured as ${existing.spec}.`, { command: "skipped", config: "unchanged", runtime: "skipped" })
+      const cli = await serialise(() => this.options.cli.add(target, tmpdir()))
+      const after = await readConfig(this.options.configDir)
+      const entry = after.entries.find((candidate) => parseSpec(candidate.spec).kind === "git" && sameRepository(candidate.spec, target))
+      const command: Stage = cli.ok ? "succeeded" : "failed"
+      if (!entry) {
+        return this.result(false, `Installing ${target} failed: ${cli.message || "the CLI did not add it"}. The config is unchanged.`, { command, config: "unchanged", runtime: "skipped" }, cli.output)
+      }
+      this.touch(entry)
+      const waited = await this.waitFor((snapshot) => this.runtimeOf(snapshot, entry.spec, entry.file) !== undefined)
+      const plugin = this.runtimeOf(waited.snapshot, entry.spec, entry.file)
+      const runtime = this.runtimeStage(plugin, waited.met)
+      const pinned = parseSpec(entry.spec).pin === "exact"
+      const message =
+        runtime.stage === "succeeded"
+          ? pinned
+            ? `${entry.spec} is installed, pinned to a commit, and active.`
+            : `${entry.spec} is installed and active. It follows ${parseSpec(entry.spec).range || "the default branch"}, so OpenCode may update it by itself.`
+          : runtime.stage === "failed"
+            ? `${entry.spec} is installed but failed to load: ${runtime.error}`
+            : `${entry.spec} is in the config, but the server has not reported loading it yet.`
+      return this.result(cli.ok && runtime.stage === "succeeded", message, { command, config: "succeeded", runtime: runtime.stage }, cli.output, "", waited.snapshot)
     })
   }
 

@@ -50,3 +50,44 @@ export async function readJson(source: string, response: Response): Promise<unkn
 }
 
 export const describe = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/**
+ * Reads a JSON body of at most `maxBytes`, refusing a larger one before it is all downloaded: a source added by
+ * the owner is trusted no further than its size.
+ */
+export async function readLimitedJson(source: string, response: Response, maxBytes: number): Promise<unknown> {
+  const declared = Number(response.headers.get("content-length") ?? "")
+  const tooLarge = () => new SourceError(source, "invalid", `${source} sent more than ${Math.round(maxBytes / 1024)} KiB; a catalogue that large is not read.`)
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge()
+  const reader = response.body?.getReader()
+  let text: string
+  if (!reader) {
+    text = await response.text()
+    if (text.length > maxBytes) throw tooLarge()
+  } else {
+    const chunks: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => undefined)
+        throw tooLarge()
+      }
+      chunks.push(value)
+    }
+    const all = new Uint8Array(size)
+    let offset = 0
+    for (const chunk of chunks) {
+      all.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    text = new TextDecoder().decode(all)
+  }
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw new SourceError(source, "invalid", `${source} sent a reply that is not valid JSON.`)
+  }
+}
