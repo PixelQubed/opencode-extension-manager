@@ -7,10 +7,10 @@ The [qualification record](qualification.md) defines the tested scope, platform 
 | M1 · Plugin lifecycle | Completed | Version policies, pinning and unpinning, automatic refresh, plugin configuration and guarded restart controls. |
 | M2 · Discovery sources | Completed within qualified scope | OpenDock, npm, Git repositories, custom catalogues, source management, provenance and resilient caching. [Source handling](sources.md) |
 | M3 · Plugin intelligence | Completed within qualified scope | Compatibility reports, conflicts, maintenance assessments, ranked alternatives and catalogue network security. [Evidence model](intelligence.md) |
-| M4 · UI and usability | Open. Visual acceptance not passed on first review; [refinements qualified](qualification.md#milestone-4-owner-feedback); configuration acceptance reopened, [descriptor-based settings qualified](qualification.md#milestone-4-configuration-acceptance), [configuration qualification completed](qualification.md#milestone-4-configuration-qualification) · candidate ready for final owner acceptance | Compact list and grid views, persistent view, source, filtering and sorting, consistent plugin icons, meaningful status colours, search and navigation, versions, pins and runtime observations, accessible compatibility and conflict indicators, maintenance and alternatives, responsive and keyboard operation, consistent loading, error and empty states, native OpenCode design and light/dark Desktop qualification. |
-| M5 · Public release | Pending | Stable 0.2.0-rc.1 candidate, reproducible standalone packaging, installation, upgrade and rollback qualification, actual Git plugin installation, final security and privacy review, licence compliance and upstream attribution, README, screenshots and configuration documentation, changelog and known limitations, platform and OpenCode compatibility reporting, and final owner acceptance before publication. |
+| M4 · UI and usability | Completed. Accepted by the owner on 5 December 2026 after [refinements](qualification.md#milestone-4-owner-feedback) and [configuration qualification](qualification.md#milestone-4-configuration-qualification) | Compact list and grid views, persistent view, source, filtering and sorting, consistent plugin icons, meaningful status colours, search and navigation, versions, pins and runtime observations, accessible compatibility and conflict indicators, maintenance and alternatives, responsive and keyboard operation, consistent loading, error and empty states, native OpenCode design and light/dark Desktop qualification. |
+| M5 · Public release | Release candidate prepared; [qualified](qualification.md#milestone-5-release-candidate-020-rc1-2026-12-05) · awaiting owner approval to [publish](release.md) | Stable 0.2.0-rc.1 candidate, reproducible standalone packaging, installation, upgrade and rollback qualification, actual Git plugin installation, final security and privacy review, licence compliance and upstream attribution, README, screenshots and configuration documentation, changelog and known limitations, platform and OpenCode compatibility reporting, and final owner acceptance before publication. |
 
-M4 ends with the owner's visual decision. M5 and publication require separate approval.
+M4 is accepted. Publishing 0.2.0-rc.1, pushing and merging each need the owner's approval.
 
 ## M4 owner feedback (5 December 2026)
 
@@ -54,3 +54,30 @@ masking defects.
    editor.
 5. Switch Light and Dark, and narrow the window: the dialog stays readable.
 6. Decide whether M4 is accepted. M4 stays open until then. M5 has not started and nothing is published.
+
+## M5 release candidate (5 December 2026)
+
+`@pixelqubed/opencode-extension-manager@0.2.0-rc.1` is packed reproducibly, and its install, upgrade from 0.1.0,
+rollback and removal were qualified on OpenCode 2.4.5. The unscoped npm name belongs to another package, so the
+owner chose the scoped name. Evidence is in the [qualification record](qualification.md#milestone-5-release-candidate-020-rc1-2026-12-05),
+and the [publication instructions](release.md) list the hashes and the owner's steps.
+
+| Requirement | Outcome |
+| --- | --- |
+| Final security and privacy review | Done; no new findings. Inherited and list secrets were fixed in M4. |
+| Stored history checked for unmasked secrets | Done; none in the isolated, live or review profiles. |
+| Rollback preserves actual secret values | Verified by unit tests (byte-identical file, secret never in history). |
+| Git plugin installation | Qualified with an owned public test repository, pinned to a commit. |
+| Standalone install, upgrade, removal, rollback | Qualified in isolation, in both directions between 0.1.0 and 0.2.0-rc.1. |
+| Desktop closures and isolation | Investigated: one caused by a shared Desktop auto-update, two undetermined with no tooling involvement. Isolation tightened. |
+| OpenCode 2.4.5 compatibility | Qualified on Windows. |
+| Platforms | Windows 11 x64 tested; macOS and Linux not tested (README, Platforms). |
+| Licences and attribution | MIT; upstream notices kept; the bundled `jsonc-parser` licence added. |
+| README, screenshots, guides | Updated; [installation guide](install.md) added. |
+| Changelog and known limitations | [CHANGELOG.md](../CHANGELOG.md); README Known limitations. |
+| Reproducible packaging | Verified across Git line-ending settings. |
+| npm name availability | `opencode-extension-manager` is taken; `@pixelqubed/opencode-extension-manager` is free. |
+
+Next: the owner approves or rejects publication. M5 completes once 0.2.0-rc.1 is published and verified, or the
+owner records another decision.
+
