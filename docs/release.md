@@ -9,11 +9,11 @@ push or change the live installation.
 | --- | --- |
 | Package | `@pixelqubed/opencode-extension-manager` |
 | Version | `0.2.0-rc.1` (pre-release; publish under the `next` tag, never `latest`) |
-| Source commit | `21ddb92bf58e21bf4394cc80cf6e519cdc6cb7d1` on `feat/extension-manager` (later commits change `docs/` only, which is not packaged) |
+| Source commit | `e7df0bb3fcff9ee2132de100da222aa7baf3d1e9` on `feat/extension-manager` (later commits change `docs/` only, which is not packaged) |
 | Tarball | `release/pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz`, 59 files, 252.6 kB |
-| SHA-256 | `b2df6deef3a81462db26d64be3f1b864123f7f50b93d903aa34feaf6c476e598` |
-| npm shasum | `f8ce90f21acb12371efb525e8837274ad328e189` |
-| npm integrity | `sha512-unT+lBWzDVlz2tWl2aXQZvR1N5LzDbxF4Agw9vZ01bdB5dj1iY6nUqL2v6gNF92f5FObfgikL+6bukjLN8otDQ==` |
+| SHA-256 | `dd8fcdd092cb00c8e2ba085e5907ac4c0e911f02a9a3eca42252ad08f8442de1` |
+| npm shasum | `e557053d73d0fa49c50141cf1b9b1dad4e3ed223` |
+| npm integrity | `sha512-I5S6JdmOMGNQq1b6lN97Kvp9Q2sKVJy6SM9RC4gue8TbMnNi/6CTP7POgOOZylsY5zV0y+XGWwwF17s+u0N6cQ==` |
 | Evidence | [Milestone 5 qualification](qualification.md#milestone-5-release-candidate-020-rc1-2026-12-05) |
 
 ## Decide first
@@ -30,7 +30,7 @@ push or change the live installation.
 1. Tag the source and rebuild the tarball from the tag. The hash must equal the SHA-256 above. If it differs, stop.
 
    ```powershell
-   git tag v0.2.0-rc.1 21ddb92bf58e21bf4394cc80cf6e519cdc6cb7d1
+   git tag v0.2.0-rc.1 e7df0bb3fcff9ee2132de100da222aa7baf3d1e9
    ```
 
    ```powershell
