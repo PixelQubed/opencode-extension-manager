@@ -7,7 +7,7 @@ The [qualification record](qualification.md) defines the tested scope, platform 
 | M1 · Plugin lifecycle | Completed | Version policies, pinning and unpinning, automatic refresh, plugin configuration and guarded restart controls. |
 | M2 · Discovery sources | Completed within qualified scope | OpenDock, npm, Git repositories, custom catalogues, source management, provenance and resilient caching. [Source handling](sources.md) |
 | M3 · Plugin intelligence | Completed within qualified scope | Compatibility reports, conflicts, maintenance assessments, ranked alternatives and catalogue network security. [Evidence model](intelligence.md) |
-| M4 · UI and usability | Open. Visual acceptance not passed on first review; [refinements qualified](qualification.md#milestone-4-owner-feedback); configuration acceptance reopened, [descriptor-based settings qualified](qualification.md#milestone-4-configuration-acceptance) · awaiting owner hands-on acceptance | Compact list and grid views, persistent view, source, filtering and sorting, consistent plugin icons, meaningful status colours, search and navigation, versions, pins and runtime observations, accessible compatibility and conflict indicators, maintenance and alternatives, responsive and keyboard operation, consistent loading, error and empty states, native OpenCode design and light/dark Desktop qualification. |
+| M4 · UI and usability | Open. Visual acceptance not passed on first review; [refinements qualified](qualification.md#milestone-4-owner-feedback); configuration acceptance reopened, [descriptor-based settings qualified](qualification.md#milestone-4-configuration-acceptance), [configuration qualification completed](qualification.md#milestone-4-configuration-qualification) · candidate ready for final owner acceptance | Compact list and grid views, persistent view, source, filtering and sorting, consistent plugin icons, meaningful status colours, search and navigation, versions, pins and runtime observations, accessible compatibility and conflict indicators, maintenance and alternatives, responsive and keyboard operation, consistent loading, error and empty states, native OpenCode design and light/dark Desktop qualification. |
 | M5 · Public release | Pending | Stable 0.2.0-rc.1 candidate, reproducible standalone packaging, installation, upgrade and rollback qualification, actual Git plugin installation, final security and privacy review, licence compliance and upstream attribution, README, screenshots and configuration documentation, changelog and known limitations, platform and OpenCode compatibility reporting, and final owner acceptance before publication. |
 
 M4 ends with the owner's visual decision. M5 and publication require separate approval.
@@ -38,5 +38,19 @@ inherited values, environment variables and plugin-owned controls; a plugin with
 keep comments, unknown keys and secrets, and restart needs and rollback were qualified against DCP's observed
 behaviour. See [configuration](configuration.md).
 
-Next: owner hands-on acceptance of the refined candidate, including plugin settings. M4 stays open until then. M5 has
-not started and nothing is published.
+The remaining configuration qualification (5 December 2026) resolved `OPENCODE_CONFIG_DIR` (it replaces the global
+folder in OpenCode 2.4.5; DCP still reads both), marks values that a later file overrides, qualified a project save
+and rollback on a disposable project, the Antigravity dialog, light, dark and narrow layouts, and fixed two secret
+masking defects.
+
+### Owner acceptance checklist
+
+1. Open **Plugin manager**: list and grid, filters, Discover and reports behave as before.
+2. **⋯ → Settings…** on DCP: the scope list shows Global, the OPENCODE_CONFIG_DIR folder when one is in use, then
+   projects; overridden values carry the "Overridden" tag and name the file that wins.
+3. In a project you choose, save one DCP setting, see "Restart pending", restart when idle, then restore it from
+   **Earlier values** ("Before the change …").
+4. Open Antigravity and Token Usage settings: environment variables and "nothing to configure" messages, no JSON
+   editor.
+5. Switch Light and Dark, and narrow the window: the dialog stays readable.
+6. Decide whether M4 is accepted. M4 stays open until then. M5 has not started and nothing is published.

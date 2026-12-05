@@ -14,7 +14,7 @@
  */
 import { chmod, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser"
 
 const DEFAULT_MODE = 0o600
@@ -22,9 +22,19 @@ const FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" 
 
 export const FILE_NAMES = ["opencode.json", "opencode.jsonc"] as const
 
-export function configDir(env: NodeJS.ProcessEnv = process.env): string {
+/** OpenCode's default config folder: `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`. */
+export function defaultConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   const xdg = env.XDG_CONFIG_HOME
   return xdg ? join(xdg, "opencode") : join(homedir(), ".config", "opencode")
+}
+
+/**
+ * The folder OpenCode reads its global configuration from. `OPENCODE_CONFIG_DIR` replaces the default folder rather
+ * than adding to it: with it set, the 2.4.5 server lists only that folder and loads only its `opencode.json`.
+ */
+export function configDir(env: NodeJS.ProcessEnv = process.env): string {
+  const chosen = env.OPENCODE_CONFIG_DIR?.trim()
+  return chosen ? resolve(chosen) : defaultConfigDir(env)
 }
 
 export interface Baseline {

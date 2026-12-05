@@ -91,6 +91,19 @@ export class Runtime {
       .filter((item) => item.directory !== "")
   }
 
+  /**
+   * The configuration folders the server reads for a location, lowest priority first. Only folder paths are taken
+   * from the answer; the configuration documents it also lists are never read here.
+   */
+  async configFolders(directory?: string): Promise<string[]> {
+    const data = await this.call("GET", `/api/config${locationQuery(directory)}`)
+    if (!Array.isArray(data)) return []
+    return data
+      .map((item) => item as { type?: unknown; path?: unknown })
+      .filter((item) => item.type === "directory" && typeof item.path === "string" && item.path !== "")
+      .map((item) => item.path as string)
+  }
+
   /** Ids of the sessions running now. */
   async running(): Promise<string[]> {
     const data = await this.call("GET", "/api/session/active")

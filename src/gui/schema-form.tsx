@@ -19,9 +19,26 @@ export interface FormProps {
   readonly inherited?: Json
   /** Whether `inherited` comes from a wider scope (a project inheriting the global file) rather than defaults. */
   readonly inheritsScope?: boolean
+  /** Settings that files read later set again; "" as a pointer means the whole file. */
+  readonly overrides?: readonly Override[]
   readonly issues: readonly Issue[]
   readonly set: (path: readonly string[], value: Json | undefined) => void
 }
+
+/**
+ * A setting a file read later sets again: `where` names that file's scope; `adds` when it adds to a list;
+ * `project` when that file applies to one project only.
+ */
+export interface Override {
+  readonly pointer: string
+  readonly where: string
+  readonly adds: boolean
+  readonly project: boolean
+}
+
+/** The overrides that touch a setting: set at it, inside it, or replacing an object that holds it. */
+export const overridesAt = (list: readonly Override[] | undefined, at: string) =>
+  (list ?? []).filter((item) => item.pointer === "" || item.pointer === at || item.pointer.startsWith(`${at}/`) || at.startsWith(`${item.pointer}/`))
 
 const show = (value: Json | undefined) => (typeof value === "string" ? value : JSON.stringify(value))
 /** An empty list or map says nothing as a default. */
@@ -88,6 +105,10 @@ function Row(props: FormProps & { name: string; required: boolean }) {
   const reset = () => props.set(props.path, undefined)
   const set = (next: Json | undefined) => props.set(props.path, next)
   const secret = () => isSecret(props.name, props.schema)
+  const overrides = () => overridesAt(props.overrides, pointer(props.path))
+  const replaced = () => overrides().filter((item) => !item.adds)
+  const added = () => overrides().filter((item) => item.adds)
+  const where = (list: readonly Override[]) => [...new Set(list.map((item) => item.where))].join(", ")
   const help = () => {
     const parts: string[] = []
     if (props.schema.deprecated) parts.push(t("options.deprecated"))
@@ -99,6 +120,16 @@ function Row(props: FormProps & { name: string; required: boolean }) {
     const inherited = valueAt(props.inherited, props.path)
     if (props.inheritsScope && inherited !== undefined && !same(inherited, props.schema.default)) parts.push(t("settings.inherited", { value: show(inherited) }))
     else if (fallback() !== undefined && !empty(fallback())) parts.push(t("options.default", { value: show(fallback()) }))
+    return parts.join(" ")
+  }
+  /** Where this setting is set again later: the value shown here is then not the one the plugin uses. */
+  const overrideNote = () => {
+    const parts: string[] = []
+    const everywhere = replaced().filter((item) => !item.project)
+    const projects = replaced().filter((item) => item.project)
+    if (everywhere.length) parts.push(t("settings.overridden.by", { where: where(everywhere) }))
+    if (projects.length) parts.push(t("settings.overridden.project", { where: where(projects) }))
+    if (added().length) parts.push(t("settings.overridden.adds", { where: where(added()) }))
     return parts.join(" ")
   }
 
@@ -207,9 +238,15 @@ function Row(props: FormProps & { name: string; required: boolean }) {
           <Show when={label() !== props.name}>
             <span class="oxm-mono oxm-muted">{props.name}</span>
           </Show>
+          <Show when={replaced().length > 0}>
+            <span class="oxm-tag" data-tone="warn">{t("settings.overridden.tag")}</span>
+          </Show>
         </label>
         <Show when={help()}>
           <span class="oxm-opt-help">{help()}</span>
+        </Show>
+        <Show when={overrideNote()}>
+          <span class="oxm-opt-issue" data-tone="warn">{overrideNote()}</span>
         </Show>
         <For each={mine()}>
           {(issue) => (

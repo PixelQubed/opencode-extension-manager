@@ -179,17 +179,23 @@ export const MASK = "«hidden»"
  * Replaces every secret string with a placeholder, keyed by path, so the value can be shown and edited without the
  * secret and the original restored on save.
  */
-export function mask(value: Json, schema?: JsonSchema, path = "/", secrets = new Map<string, string>()): { masked: Json; secrets: Map<string, string> } {
+export function mask(value: Json, schema?: JsonSchema, path = "/", secrets = new Map<string, string>(), hidden = false): { masked: Json; secrets: Map<string, string> } {
+  if (hidden && typeof value === "string" && value !== "") {
+    secrets.set(path, value)
+    return { masked: MASK, secrets }
+  }
   if (!value || typeof value !== "object") return { masked: value, secrets }
-  if (Array.isArray(value)) return { masked: value.map((item, index) => mask(item, schema?.items, join(path, index), secrets).masked), secrets }
+  // The strings of a list are secret when the list is (`apiKeys: [...]`) or its items are declared write-only.
+  if (Array.isArray(value)) return { masked: value.map((item, index) => mask(item, schema?.items, join(path, index), secrets, hidden || Boolean(schema?.items && isSecret("", schema.items))).masked), secrets }
   const out: JsonObject = {}
   for (const [key, item] of Object.entries(value)) {
     const property = schema?.properties?.[key]
     const at = join(path, key)
-    if (typeof item === "string" && item !== "" && isSecret(key, property)) {
+    const secret = isSecret(key, property)
+    if (typeof item === "string" && item !== "" && secret) {
       secrets.set(at, item)
       out[key] = MASK
-    } else out[key] = mask(item, property, at, secrets).masked
+    } else out[key] = mask(item, property, at, secrets, secret && Array.isArray(item)).masked
   }
   return { masked: out, secrets }
 }

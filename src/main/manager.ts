@@ -27,7 +27,7 @@ import { tmpdir } from "node:os"
 import { dirname, resolve } from "node:path"
 import type { Catalogue } from "../core/catalogue"
 import { describe } from "../core/http"
-import { type FileTarget, deepDefaults, deepMerge } from "../core/descriptor"
+import { CONFIG_DIR_SCOPE, type FileTarget, combineLayers, deepDefaults, setPointers } from "../core/descriptor"
 import { applyChanges, changes, parseJsonc } from "../core/jsonc-edit"
 import { type Json, type JsonObject, type JsonSchema, hasPlaceholder, mask, unmask, validate } from "../core/options"
 import { disableRule, enableRule, evaluateRules, exactDisableRules, isControlSpec, parseControl } from "../core/rules"
@@ -37,7 +37,7 @@ import type { InstalledEntry, ManagerState, Mutation, OptionsInfo, PolicyPreview
 import { type Cli, classify } from "./cli"
 import { type ConfigSet, type Edit, type Entry, arrayKey, arrayLength, atomicWrite, editConfig, optionsEdit, readConfig, readFileState, serialise, specPath, targetFile } from "./config"
 import { type PackageOnDisk, onDisk, openCodeCache, schemaOf } from "./packages"
-import { type FoundDescriptor, SchemaStore, descriptorFor, locate, resolveSchema } from "./plugin-settings"
+import { type Folders, type FoundDescriptor, SchemaStore, descriptorFor, locate, resolveSchema } from "./plugin-settings"
 import { type Runtime, type RuntimePlugin, matchRuntime, normalisePath } from "./runtime"
 
 export const SELF_ID = "extension-manager"
@@ -61,7 +61,12 @@ export interface FlagStore {
 }
 
 export interface ManagerOptions {
+  /** The folder OpenCode reads its global configuration from (`OPENCODE_CONFIG_DIR` when set). */
   readonly configDir: string
+  /** OpenCode's default config folder, where plugins that compute it themselves look; defaults to `configDir`. */
+  readonly defaultConfigDir?: string
+  /** `OPENCODE_CONFIG_DIR` as OpenCode Desktop sees it; "" when unset. */
+  readonly envConfigDir?: string
   readonly opencodeVersion: string
   readonly cli: Cli
   readonly runtime: Runtime
@@ -877,9 +882,28 @@ export class Manager {
     return { entry, found, described, identity: this.identity(entry) }
   }
 
+  /**
+   * The folders outside projects a plugin's settings file can be in. The server is asked which configuration folder
+   * it reads: `OPENCODE_CONFIG_DIR` replaces OpenCode's default folder there, so any other folder is the one that
+   * variable names in the server's environment. `note` says how sure that is: "" when the server confirmed it.
+   */
+  private async settingsFolders(): Promise<Folders & { note: SettingsFile["folderNote"] }> {
+    const global = this.options.defaultConfigDir ?? this.options.configDir
+    const window = this.options.envConfigDir?.trim() ? resolve(this.options.envConfigDir.trim()) : ""
+    let server: string | undefined
+    try {
+      server = (await this.options.runtime.configFolders())[0]
+    } catch {
+      server = undefined
+    }
+    if (server === undefined) return { global, configDir: window, note: window ? "window" : "unknown" }
+    if (comparable(server) === comparable(global)) return { global, configDir: "", note: "" }
+    return { global, configDir: server, note: window && comparable(window) === comparable(server) ? "" : "server" }
+  }
+
   /** Reads one scope of a settings file, secrets masked. */
-  private async readScope(target: FileTarget, schema: JsonSchema | undefined, scope: string) {
-    const location = await locate(target, this.options.configDir, scope)
+  private async readScope(target: FileTarget, schema: JsonSchema | undefined, scope: string, folders: Folders) {
+    const location = await locate(target, folders, scope)
     if (!location) return undefined
     const file = await readFileState(location.file)
     const parsed = file.exists ? parseJsonc(file.text) : { value: undefined, error: "" }
@@ -899,21 +923,47 @@ export class Manager {
     const descriptor = described.descriptor
     const usable = descriptor && described.covered === true ? descriptor : undefined
     const projects = await this.projectDirs()
+    const folders = await this.settingsFolders()
     const files: SettingsFile[] = []
     for (const target of usable?.targets ?? []) {
       if (target.kind !== "file") continue
       const resolved = await resolveSchema(target.schema, target.overrides, found, this.schemas())
       const defaults = deepDefaults(resolved.schema)
-      const scopes: SettingsScope[] = []
-      let global: Json | undefined
-      for (const scope of ["", ...(target.project ? projects : [])]) {
-        const read = await this.readScope(target, resolved.schema, scope)
-        if (!read) continue
-        if (scope === "") global = read.current
-        const inherited = scope && target.merge === "deep" ? deepMerge(defaults, global) : defaults
-        const history = (this.options.history?.get()[`${identity}#${target.id}@${scope}`] ?? []).map((item) => ({ at: item.at, value: item.options === null ? undefined : item.options }))
-        scopes.push({ scope, file: read.location.file, exists: read.location.exists, shared: read.location.shared, value: read.masked, secrets: read.secrets.size, parseError: read.parseError, inherited: inherited ?? {}, history })
-      }
+      // The plugin's own order: the global file, the OPENCODE_CONFIG_DIR one, then a project's.
+      const order = ["", ...(target.configDir && folders.configDir && comparable(folders.configDir) !== comparable(folders.global) ? [CONFIG_DIR_SCOPE] : []), ...(target.project ? projects : [])]
+      const read = (
+        await Promise.all(order.map(async (scope) => {
+          const one = await this.readScope(target, resolved.schema, scope, folders)
+          return one ? { scope, ...one } : undefined
+        }))
+      ).filter((item): item is NonNullable<typeof item> => item !== undefined)
+      const project = (scope: string) => scope !== "" && scope !== CONFIG_DIR_SCOPE
+      /** Layers read before this one: every non-project layer earlier in the order. */
+      const earlier = (index: number) => read.slice(0, index).filter((item) => !project(item.scope))
+      /** Layers read after this one: a project is last, so it has none; other projects are not its layers. */
+      const later = (index: number) => (project(read[index]!.scope) ? [] : read.slice(index + 1))
+      const scopes: SettingsScope[] = read.map((item, index) => {
+        // Built from the masked layers: an inherited secret is shown as hidden, never sent to the window.
+        const inherited = earlier(index).reduce<Json | undefined>((sum, layer) => combineLayers(sum, layer.masked, target), defaults)
+        const overriddenBy = later(index)
+          .filter((layer) => layer.current !== undefined && !layer.parseError)
+          .flatMap((layer) => setPointers(layer.current, target).map((set) => ({ pointer: set.pointer, scope: layer.scope, adds: set.adds })))
+        const history = (this.options.history?.get()[`${identity}#${target.id}@${item.scope}`] ?? []).map((entry) => ({ at: entry.at, value: entry.options === null ? undefined : entry.options }))
+        return {
+          scope: item.scope,
+          layer: item.scope === "" ? "global" : item.scope === CONFIG_DIR_SCOPE ? "configDir" : "project",
+          file: item.location.file,
+          exists: item.location.exists,
+          shared: item.location.shared,
+          value: item.masked,
+          secrets: item.secrets.size,
+          parseError: item.parseError,
+          inherited: inherited ?? {},
+          overriddenBy,
+          unreadable: later(index).filter((layer) => layer.parseError).map((layer) => layer.scope),
+          history,
+        }
+      })
       files.push({
         id: target.id,
         label: target.label,
@@ -925,6 +975,8 @@ export class Manager {
         ...(resolved.schema ? { schema: resolved.schema } : {}),
         schemaSource: resolved.source,
         schemaError: resolved.error,
+        folderNote: target.configDir ? folders.note : "",
+        configDir: target.configDir ? folders.configDir : "",
         scopes,
       })
     }
@@ -972,17 +1024,20 @@ export class Manager {
     }
   }
 
-  private async scopeAllowed(scope: string): Promise<boolean> {
-    if (scope === "") return true
-    return (await this.projectDirs()).some((directory) => comparable(directory) === comparable(scope))
+  /** A scope the manager may read or write: global, a known OPENCODE_CONFIG_DIR folder, or a project the server reports. */
+  private async scopeAllowed(target: FileTarget, scope: string, folders: Folders): Promise<boolean> {
+    if (scope === "") return target.global
+    if (scope === CONFIG_DIR_SCOPE) return target.configDir && folders.configDir !== "" && comparable(folders.configDir) !== comparable(folders.global)
+    return target.project !== "" && (await this.projectDirs()).some((directory) => comparable(directory) === comparable(scope))
   }
 
   /** A settings file's values as written, secrets included. Only for an explicit "show hidden values". */
   async revealSettings(key: string, spec: string, id: string, scope: string): Promise<Json | undefined> {
     const context = await this.settingsTarget(key, spec, id)
     if (context.error || !("target" in context)) throw new Error(context.error)
-    if (!(await this.scopeAllowed(scope))) throw new Error("That project is not one the server reports.")
-    const read = await this.readScope(context.target, context.resolved.schema, scope)
+    const folders = await this.settingsFolders()
+    if (!(await this.scopeAllowed(context.target, scope, folders))) throw new Error("This plugin does not read settings for that scope, or the server does not report it.")
+    const read = await this.readScope(context.target, context.resolved.schema, scope, folders)
     return read?.current
   }
 
@@ -996,13 +1051,16 @@ export class Manager {
       const context = await this.settingsTarget(key, spec, id)
       if (context.error || !("target" in context)) return this.result(false, context.error, SKIPPED)
       const { target, resolved, identity, entry } = context
-      if (!(await this.scopeAllowed(scope))) return this.result(false, "That project is not one the server reports. Nothing was saved.", SKIPPED)
+      const folders = await this.settingsFolders()
+      if (!(await this.scopeAllowed(target, scope, folders))) return this.result(false, "This plugin does not read settings for that scope, or the server does not report it. Nothing was saved.", SKIPPED)
       if (resolved.error) return this.result(false, `The settings schema could not be used: ${resolved.error}. Nothing was saved.`, SKIPPED)
-      const read = await this.readScope(target, resolved.schema, scope)
+      const read = await this.readScope(target, resolved.schema, scope, folders)
       if (!read) return this.result(false, "This plugin does not read settings for that scope. Nothing was saved.", SKIPPED)
       if (read.parseError) return this.result(false, `${read.location.file} does not parse (${read.parseError}), so it is not changed. Fix the file by hand first.`, SKIPPED)
       if (!same(read.masked ?? null, base)) return this.result(false, "The settings file changed since the editor opened. Nothing was saved; reopen the editor to see it.", SKIPPED)
-      const restored = value === null ? {} : unmask(value, read.secrets)
+      // Emptying a file keeps its `$schema` pointer: it is the editor's hint, not a setting.
+      const kept = Object.fromEntries(Object.entries((read.current ?? {}) as JsonObject).filter(([name]) => name.startsWith("$")))
+      const restored = value === null ? kept : unmask(value, read.secrets)
       if (hasPlaceholder(restored)) return this.result(false, "A hidden value was moved or renamed, so it cannot be restored. Show hidden values and type it again. Nothing was saved.", SKIPPED)
       if (!restored || typeof restored !== "object" || Array.isArray(restored)) return this.result(false, "Settings must be a JSON object. Nothing was saved.", SKIPPED)
       const blocking = validate(restored, resolved.schema).issues.filter((issue) => !issue.undeclared)

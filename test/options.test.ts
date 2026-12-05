@@ -59,6 +59,17 @@ describe("secrets", () => {
     const edited = { ...(masked as Record<string, unknown>), mode: "safe" }
     expect(unmask(edited as never, secrets)).toEqual({ ...original, mode: "safe" })
   })
+  test("a list of secrets is masked item by item; an ordinary list and an empty secret stay as they are", () => {
+    const original = { apiKeys: ["k-1", "k-2"], tags: ["a"], token: "", headers: { authorization: "Bearer z" } }
+    const { masked, secrets } = mask(original, schema)
+    const text = JSON.stringify(masked)
+    for (const hidden of ["k-1", "k-2", "Bearer z"]) expect(text).not.toContain(hidden)
+    expect((masked as Record<string, unknown>).tags).toEqual(["a"])
+    expect((masked as Record<string, unknown>).token).toBe("")
+    expect(unmask(masked, secrets)).toEqual(original)
+    const writeOnlyItems = mask({ keys: ["x"] }, { type: "object", properties: { keys: { type: "array", items: { type: "string", writeOnly: true } } } })
+    expect(writeOnlyItems.masked).toEqual({ keys: [MASK] })
+  })
   test("a placeholder moved to another key is detected rather than written", () => {
     const { masked, secrets } = mask({ apiKey: "sk" }, schema)
     const moved = { other: (masked as Record<string, unknown>).apiKey }

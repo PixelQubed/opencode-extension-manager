@@ -12,6 +12,7 @@
  */
 import { For, Show, createMemo, createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
+import { CONFIG_DIR_SCOPE } from "../core/descriptor"
 import type { Json, JsonObject } from "../core/options"
 import type { InstalledEntry, OptionsInfo, SettingsFile, SettingsInfo } from "../types"
 import { Segmented } from "./browse"
@@ -249,7 +250,12 @@ function FileSection(props: {
   const ui = ctx.ui
   const t = ctx.t
   const current = () => props.file.scopes.find((item) => item.scope === props.scope) ?? props.file.scopes[0]
-  const label = (value: string) => (value ? t("scope.withProject", { name: fileName(value) }) : t("scope.global"))
+  const label = (value: string) =>
+    value === "" ? t("settings.scope.global") : value === CONFIG_DIR_SCOPE ? t("settings.scope.configDir") : t("settings.scope.project", { name: fileName(value) })
+  /** Settings files read after this scope set again, named by their scope, so the form can mark them. */
+  const overrides = () =>
+    (current()?.overriddenBy ?? []).map((item) => ({ pointer: item.pointer, where: label(item.scope), adds: item.adds, project: item.scope !== "" && item.scope !== CONFIG_DIR_SCOPE }))
+  const replacedCount = () => new Set((current()?.overriddenBy ?? []).filter((item) => !item.adds).map((item) => item.pointer)).size
 
   async function save(value: Json | null) {
     const at = current()
@@ -297,8 +303,22 @@ function FileSection(props: {
       <div class="oxm-banner" data-tone={props.file.applies === "live" ? undefined : "info"}>
         {props.file.appliesNote || t(`settings.applies.${props.file.applies}`)}
       </div>
+      <Show when={props.file.folderNote}>
+        <div class="oxm-banner" data-tone={props.file.folderNote === "unknown" ? "warn" : "info"}>
+          {t(`settings.folder.${props.file.folderNote}`, { dir: props.file.configDir, file: props.file.names[0] ?? "" })}
+        </div>
+      </Show>
+      <Show when={current()?.layer === "configDir"}>
+        <p class="oxm-muted">{t("settings.scope.configDir.description")}</p>
+      </Show>
       <Show when={current()?.shared}>
         <div class="oxm-banner" data-tone="warn">{t("settings.shared")}</div>
+      </Show>
+      <Show when={replacedCount() > 0}>
+        <div class="oxm-banner" data-tone="warn">{ctx.plural("settings.overridden.banner", replacedCount())}</div>
+      </Show>
+      <Show when={(current()?.unreadable.length ?? 0) > 0}>
+        <div class="oxm-banner" data-tone="warn">{t("settings.unreadable", { scopes: current()!.unreadable.map(label).join(", ") })}</div>
       </Show>
       <Show when={props.file.schemaError}>
         <div class="oxm-banner" data-tone="warn">{t("settings.schemaError", { error: props.file.schemaError })}</div>
@@ -315,7 +335,8 @@ function FileSection(props: {
               saved={at.value}
               secrets={at.secrets}
               inherited={at.inherited}
-              inheritsScope={at.scope !== "" && props.file.merge === "deep"}
+              inheritsScope={at.layer !== "global" && props.file.merge === "deep"}
+              overrides={overrides()}
               history={at.history}
               strictUndeclared={false}
               resetWritesDefaults={false}

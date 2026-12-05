@@ -4,8 +4,9 @@
  *
  * A descriptor is JSON and is only ever read, never run. What it may say is deliberately narrow:
  *
- * - Files are named by a bare file name (`dcp.jsonc`), never a path. The manager supplies the only two folders a
- *   name is looked up in: OpenCode's global config folder, and a project's `.opencode` folder for a project the
+ * - Files are named by a bare file name (`dcp.jsonc`), never a path. The manager supplies the only folders a name is
+ *   looked up in, in the plugin's order: OpenCode's default config folder, the folder the server's
+ *   `OPENCODE_CONFIG_DIR` names (as the server reports it), and a project's `.opencode` folder for a project the
  *   server reports. A descriptor cannot reach any other part of the disk.
  * - A schema is inline, a file inside the package itself, or (bundled descriptors only) an HTTPS address on an
  *   allow-listed host pinned by its SHA-256, so the bytes used are exactly the bytes that were verified.
@@ -23,8 +24,13 @@ import { satisfies } from "./spec"
 
 export const DESCRIPTOR_FORMAT = 1
 
+/** The scope name of the layer in the folder `OPENCODE_CONFIG_DIR` names; project scopes are absolute paths. */
+export const CONFIG_DIR_SCOPE = "$OPENCODE_CONFIG_DIR"
+
 /** When a change takes effect, as observed for the plugin. */
 export type Applies = "live" | "reload" | "restart"
+
+export type Combine = "union" | "replace"
 
 export type SchemaRef =
   | { readonly inline: JsonSchema }
@@ -38,15 +44,25 @@ export interface FileTarget {
   readonly description: string
   /** The names the plugin looks for, in its own order; the first is created when none exists. */
   readonly names: readonly string[]
-  /** Read from OpenCode's global config folder. */
+  /**
+   * Read from OpenCode's default config folder: `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`. This is
+   * the plugin's own lookup, so it stays there even when `OPENCODE_CONFIG_DIR` moves OpenCode's own configuration.
+   */
   readonly global: boolean
+  /** Also read from the folder `OPENCODE_CONFIG_DIR` names, after the global file and before a project's. */
+  readonly configDir: boolean
   /**
    * Read from a project's `.opencode` folder. `nearest`: the closest `.opencode` folder at or above the project
    * directory, as plugins that walk upwards find it; `own`: only the project directory's own.
    */
   readonly project: "" | "nearest" | "own"
-  /** How a project file combines with the global one: `deep` merges objects, `replace` uses the project file alone. */
+  /** How a later file combines with earlier ones: `deep` merges objects, `replace` uses the later file alone. */
   readonly merge: "deep" | "replace"
+  /**
+   * Exceptions to a deep merge, by JSON pointer: `union` adds a later file's list to the earlier one, `replace` takes
+   * a later file's object whole instead of merging it key by key.
+   */
+  readonly combine: Readonly<Record<string, Combine>>
   readonly schema?: SchemaRef
   readonly overrides: Readonly<Record<string, JsonSchema>>
   readonly applies: Applies
@@ -101,6 +117,7 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.jsonc?$/
 const ID = /^[a-z][a-z0-9-]{0,31}$/
 const ENV = /^[A-Z][A-Z0-9_]{0,63}$/
 const SHA256 = /^[0-9a-f]{64}$/
+const POINTER = /^(\/[^/]+)+$/
 /** Keywords an override may set: descriptions, defaults and limits, never structure that changes what is read. */
 const OVERRIDE_KEYWORDS = new Set([
   "title", "description", "default", "enum", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength",
@@ -198,10 +215,18 @@ function target(raw: unknown, index: number, own: boolean, errors: string[]): Ta
   }
   const project = raw.project === undefined ? "" : raw.project === "nearest" || raw.project === "own" ? raw.project : void errors.push(`${where}.project must be nearest or own`)
   const global = raw.global === undefined ? true : typeof raw.global === "boolean" ? raw.global : void errors.push(`${where}.global must be true or false`)
-  if (global === false && !project) errors.push(`${where} must be read globally, from projects, or both`)
+  if (global === false && !project && raw.configDir !== true) errors.push(`${where} must be read from at least one folder`)
   const merge = raw.merge === undefined ? "deep" : raw.merge === "deep" || raw.merge === "replace" ? raw.merge : void errors.push(`${where}.merge must be deep or replace`)
+  const configDir = raw.configDir === undefined ? false : typeof raw.configDir === "boolean" ? raw.configDir : void errors.push(`${where}.configDir must be true or false`)
   const initial = raw.initial === undefined ? {} : record(raw.initial) ? (raw.initial as Record<string, Json>) : (errors.push(`${where}.initial must be an object`), {})
-  return { kind: "file", ...common, names, global: global ?? true, project: project ?? "", merge: merge ?? "deep", initial }
+  const combine: Record<string, Combine> = {}
+  if (raw.combine !== undefined && !record(raw.combine)) errors.push(`${where}.combine must be an object`)
+  for (const [pointer, rule] of Object.entries(record(raw.combine) ? raw.combine : {})) {
+    if (!POINTER.test(pointer)) errors.push(`${where}.combine key ${pointer} must be a JSON pointer such as "/a/b"`)
+    else if (rule !== "union" && rule !== "replace") errors.push(`${where}.combine ${pointer} must be union or replace`)
+    else combine[pointer] = rule
+  }
+  return { kind: "file", ...common, names, global: global ?? true, configDir: configDir ?? false, project: project ?? "", merge: merge ?? "deep", combine, initial }
 }
 
 function environment(raw: unknown, errors: string[]): EnvironmentVariable[] {
@@ -305,13 +330,35 @@ export function deepDefaults(schema: JsonSchema | undefined): Record<string, Jso
   return out
 }
 
-/** `over` laid on `base`: objects merge key by key, anything else in `over` wins. */
-export function deepMerge(base: Json | undefined, over: Json | undefined): Json | undefined {
+/** Lays one file's settings over the earlier layers, following the target's merge rules. */
+export function combineLayers(base: Json | undefined, over: Json | undefined, target: Pick<FileTarget, "merge" | "combine">, path = ""): Json | undefined {
   if (over === undefined) return base
-  if (record(base) && record(over)) {
+  if (path === "" && target.merge === "replace") return over
+  const rule = target.combine[path]
+  if (rule === "union" && Array.isArray(base) && Array.isArray(over)) {
+    const out = [...base]
+    for (const item of over) if (!out.some((existing) => JSON.stringify(existing) === JSON.stringify(item))) out.push(item)
+    return out
+  }
+  if (rule !== "replace" && record(base) && record(over)) {
     const out: Record<string, Json> = { ...(base as Record<string, Json>) }
-    for (const [key, value] of Object.entries(over as Record<string, Json>)) out[key] = deepMerge(out[key], value) as Json
+    for (const [key, value] of Object.entries(over as Record<string, Json>)) out[key] = combineLayers(out[key], value, target, `${path}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`) as Json
     return out
   }
   return over
+}
+
+/**
+ * The settings one file sets, as JSON pointers, each with whether a later file adds to it (`union`) or replaces it.
+ * Objects are followed key by key unless the file replaces them whole. Keys starting with `$` are not settings.
+ */
+export function setPointers(value: Json | undefined, target: Pick<FileTarget, "merge" | "combine">, path = ""): { pointer: string; adds: boolean }[] {
+  if (value === undefined) return []
+  if (path === "" && target.merge === "replace") return [{ pointer: "", adds: false }]
+  const rule = target.combine[path]
+  if (path !== "" && (!record(value) || rule === "replace")) return [{ pointer: path, adds: rule === "union" }]
+  if (!record(value)) return []
+  return Object.entries(value as Record<string, Json>)
+    .filter(([key]) => !(path === "" && key.startsWith("$")))
+    .flatMap(([key, item]) => setPointers(item, target, `${path}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`))
 }
