@@ -1,0 +1,29 @@
+import { expect, test } from "bun:test"
+import { filterInstalled, preferredSource } from "../src/gui/filters"
+
+const entries = [
+  { name: "Zulu Search", spec: "zulu@1.2", id: "finder", configured: "1.2", runtimeVersion: "1.1", status: "active" },
+  { name: "Alpha", spec: "alpha", id: "alpha", configured: "", runtimeVersion: "", status: "failed" },
+] as const
+
+test("installed filters combine words, identifiers, versions and runtime status", () => {
+  const match = (query: string, status: "all" | "active" | "failed" | "updates") =>
+    filterInstalled(entries, query, status, "configured", "en", e => e.id === "finder").map(e => e.id)
+  expect(match("  FINDER  1.1 ", "active")).toEqual(["finder"])
+  expect(match("zulu", "failed")).toEqual([])
+  expect(match("", "updates")).toEqual(["finder"])
+})
+
+test("alphabetical browsing preserves the configured order", () => {
+  expect(filterInstalled(entries, "", "all", "name", "en", () => false)[0]?.id).toBe("alpha")
+  expect(entries[0].id).toBe("finder")
+})
+
+test("restore an available source after the source list changes", () => {
+  const enabled = [{ id: "team" }, { id: "opendock" }]
+  expect(preferredSource("team", enabled)).toBe("team")
+  expect(preferredSource("all", enabled)).toBe("all")
+  expect(preferredSource("removed", enabled)).toBe("opendock")
+  expect(preferredSource("all", [{ id: "team" }])).toBe("team")
+  expect(preferredSource("removed", [])).toBe("")
+})

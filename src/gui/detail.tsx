@@ -5,9 +5,10 @@
 import { For, Show, createMemo, createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import type { CatalogueItem, InstalledEntry, PackageDetail } from "../types"
+import { StateMessage } from "./browse"
 import { confirmChange } from "./confirm"
 import { openIntelligence } from "./intelligence"
-import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
+import { compactNumber, defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
 import { listedBy, onlyAdded } from "./sources"
 
@@ -36,6 +37,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
 
   async function load(refresh = false) {
     setLoading(true)
+    setFailure("")
     try {
       const next = (await model.bridge.detail({ name: props.name, refresh })) as unknown as PackageDetail
       setDetail(next)
@@ -145,7 +147,8 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
       }
     >
       <div class="oxm-detail">
-        <Show when={detail()} fallback={<div class="oxm-empty">{failure() ? <span class="oxm-error">{failure()}</span> : <ui.Loader size="large" />}</div>}>
+        <Show when={failure()}><StateMessage ctx={ctx} error text={failure()} action={t("retry")} run={() => void load(true)} /></Show>
+        <Show when={detail()} fallback={<Show when={!failure()}><StateMessage ctx={ctx} busy text={t("loading")} /></Show>}>
           {(current) => (
             <>
               <div class="oxm-detail-head">
@@ -191,7 +194,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
                     <Show when={selected()}>
                       {(chosen) => (
                         <span class="oxm-verdict" data-verdict={chosen().compatibility.verdict}>
-                          {verdictText(t, chosen().compatibility, model.state()?.opencodeVersion ?? "")}
+                          {t("browse.declared", { value: verdictText(t, chosen().compatibility, model.state()?.opencodeVersion ?? "") })}
                           {chosen().compatibility.desktop ? ` · ${t("desktop")}` : ""}
                           {chosen().published ? ` · ${t("detail.published", { when: shortDate(chosen().published, locale()) })}` : ""}
                         </span>
@@ -203,6 +206,8 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
                   </Show>
                 </Show>
                 <div class="oxm-detail-row oxm-muted">
+                  <Show when={props.item?.stars !== undefined}><span>{t("stat.stars", { count: compactNumber(props.item!.stars!, locale()) })}</span></Show>
+                  <Show when={props.item?.downloadsMonth !== undefined}><span>{t("stat.downloads", { count: compactNumber(props.item!.downloadsMonth!, locale()) })}</span></Show>
                   <Show when={current().license}>
                     <span>{t("detail.license", { license: current().license })}</span>
                   </Show>

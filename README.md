@@ -9,6 +9,11 @@ lets you:
 - see each configured plugin's actual runtime status (active, failed, disabled, missing or unknown);
 - open evidence-based compatibility and conflict reports, with possible alternatives ranked from available metadata.
 
+In **Settings → Extension manager**, **Installed** shows the configured version or pin and the observed runtime status.
+**Discover** searches the selected catalogue. Both views share a list/grid preference. Open a plugin name for information,
+then **Plugin report** for compatibility, conflicts, maintenance and alternatives. Installed entries also have a report
+under **More actions**. Desktop remembers the view, filters, source and sort order in the current profile.
+
 It brings together the best parts of
 [lay-wang/opencode-plugin-market](https://github.com/lay-wang/opencode-plugin-market) and
 [meiyx7/opencode-plugin-hub](https://github.com/meiyx7/opencode-plugin-hub). Both are MIT-licensed; see
@@ -91,6 +96,10 @@ Remote metadata requests refuse redirects and private or reserved network destin
 
 The interface uses English by default. A partial Simplified Chinese catalogue (`zh`) is included, and missing
 keys fall back to English. To add a language, add a catalogue to `src/i18n.ts` and rebuild.
+
+## Release roadmap
+
+See the [release roadmap](docs/release-roadmap.md) for milestone scope and acceptance status.
 
 ## Development
 
