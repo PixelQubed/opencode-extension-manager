@@ -12,6 +12,7 @@ import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
 import { confirmChange } from "./confirm"
+import { openIntelligence } from "./intelligence"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
 import type { Model } from "./model"
@@ -250,6 +251,7 @@ function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry
       if (!entry().self) items.push({ label: t("menu.policy"), icon: "settings-gear", disabled: busy(), onSelect: () => openPolicy(ctx, model, entry()) })
       items.push({ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${entry().name}`) })
     }
+    items.push({ label: t("intelligence.button"), icon: "eye", onSelect: () => openIntelligence(ctx, model, { name: entry().name, key: entry().key }) })
     items.push({ label: t("menu.options"), icon: "sliders", disabled: busy(), onSelect: () => openOptions(ctx, model, entry()) })
     if (ctx.desktop) items.push({ label: t("menu.reveal"), icon: "folder", onSelect: () => void ctx.desktop?.reveal(entry().file) })
     if (!entry().self) {

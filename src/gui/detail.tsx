@@ -6,6 +6,7 @@ import { For, Show, createMemo, createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import type { CatalogueItem, InstalledEntry, PackageDetail } from "../types"
 import { confirmChange } from "./confirm"
+import { openIntelligence } from "./intelligence"
 import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
 import { listedBy, onlyAdded } from "./sources"
@@ -159,6 +160,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
                     </span>
                   </Show>
                   <span class="oxm-spacer" />
+                  <ui.Button size="small" variant="neutral" onClick={() => openIntelligence(ctx, model, { name: props.name, version: version(), key: entry()?.key })}>{t("intelligence.button")}</ui.Button>
                   <For each={links()}>
                     {(link) => (
                       <ui.Button size="small" variant="ghost" icon={link.icon} onClick={() => ctx.system.openExternal(link.url)}>
@@ -211,7 +213,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
               </div>
               <div class="oxm-readme">
                 <Show when={current().readme} fallback={<div class="oxm-empty">{t("detail.noReadme")}</div>}>
-                  <ui.Markdown text={current().readme} />
+                  <pre class="oxm-readme-text">{current().readme}</pre>
                   <Show when={current().readmeTruncated}>
                     <div class="oxm-muted">{t("detail.readmeTruncated")}</div>
                   </Show>

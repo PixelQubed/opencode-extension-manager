@@ -6,7 +6,8 @@ lets you:
 - discover plugins through OpenDock's catalogue or npm search, filtered by compatibility, category and sort order;
 - read a package's details: per-version compatibility, health, links and its README;
 - install an exact version, change version, update, remove, and enable or disable a plugin;
-- see each configured plugin's actual runtime status (active, failed, disabled, missing or unknown).
+- see each configured plugin's actual runtime status (active, failed, disabled, missing or unknown);
+- open evidence-based compatibility and conflict reports, with possible alternatives ranked from available metadata.
 
 It brings together the best parts of
 [lay-wang/opencode-plugin-market](https://github.com/lay-wang/opencode-plugin-market) and
@@ -63,7 +64,7 @@ opencode plugin add opencode-extension-manager@0.1.0
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `registry` | `https://registry.npmjs.org` | npm registry used for search, details and READMEs (http or https URL). |
+| `registry` | `https://registry.npmjs.org` | Public HTTPS npm registry used for search, details and READMEs. Private, loopback and plain HTTP registries are not supported. |
 
 ## Catalogue sources
 
@@ -79,6 +80,12 @@ Caching:
 - If a refresh fails, a cached answer up to 7 days old is shown, marked stale, with the reason.
 - If OpenDock cannot be reached and nothing is cached, npm search answers instead, marked as a fallback.
 - The provenance line under the results shows which of these applies.
+
+## Intelligence and catalogue security
+
+Reports distinguish package declarations from runtime observations, identify possible overlap without asserting a conflict, and show the evidence and limitations behind maintenance and alternative rankings. See [Intelligence](docs/intelligence.md).
+
+Remote metadata requests refuse redirects and private or reserved network destinations and pin validated DNS answers. Explicitly authorised loopback manifest catalogues remain available. README text is inert. See [Plugin sources](docs/sources.md) for the exact boundary and limitations.
 
 ## Localisation
 

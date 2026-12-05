@@ -8,6 +8,7 @@ import { For, Show, createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import type { CatalogueItem, GitPin, SourceEdited, SourceStatus } from "../types"
 import { confirmChange } from "./confirm"
+import { openIntelligence } from "./intelligence"
 import { relativeTime } from "./format"
 import type { Model } from "./model"
 
@@ -25,6 +26,7 @@ function SourcesDialog(props: { ctx: Context; model: Model; changed: (sources: r
   const [kind, setKind] = createSignal<"manifest" | "git">("git")
   const [url, setUrl] = createSignal("")
   const [label, setLabel] = createSignal("")
+  const [local, setLocal] = createSignal(false)
   const [adding, setAdding] = createSignal(false)
   const [refreshing, setRefreshing] = createSignal<ReadonlySet<string>>(new Set())
   const [editing, setEditing] = createSignal("")
@@ -63,11 +65,12 @@ function SourcesDialog(props: { ctx: Context; model: Model; changed: (sources: r
   async function add() {
     setAdding(true)
     try {
-      const answer = (await model.bridge.addSource({ kind: kind(), url: url(), label: label() })) as unknown as SourceEdited
+      const answer = (await model.bridge.addSource({ kind: kind(), url: url(), label: label(), local: kind() === "manifest" && local() })) as unknown as SourceEdited
       if (accept(answer)) {
         const added = answer.sources[answer.sources.length - 1]
         setUrl("")
         setLabel("")
+        setLocal(false)
         // Read it at once, so a wrong address shows its error here rather than later in Discover.
         if (added) await refresh(added.id)
       }
@@ -132,7 +135,7 @@ function SourcesDialog(props: { ctx: Context; model: Model; changed: (sources: r
                     const answer = (await model.bridge.updateSource({ id: source.id, ...patch })) as unknown as SourceEdited
                     if (accept(answer)) {
                       setEditing("")
-                      if (patch.url !== source.url) await refresh(source.id)
+                      if (patch.url !== source.url || patch.local !== source.local) await refresh(source.id)
                     }
                   }}
                 />
@@ -165,6 +168,7 @@ function SourcesDialog(props: { ctx: Context; model: Model; changed: (sources: r
               {t("sources.add.confirm")}
             </ui.Button>
           </div>
+          <Show when={kind() === "manifest"}><ui.Switch checked={local()} onChange={setLocal} label={t("sources.local")} /></Show>
           <p class="oxm-prose oxm-muted">{t(`sources.explain.${kind()}`)}</p>
           <p class="oxm-prose oxm-muted">{t("sources.safety")}</p>
         </div>
@@ -232,16 +236,17 @@ function SourceRow(props: {
   )
 }
 
-function SourceEditor(props: { ctx: Context; source: SourceStatus; onCancel: () => void; onSave: (patch: { label: string; url: string }) => Promise<void> }) {
+function SourceEditor(props: { ctx: Context; source: SourceStatus; onCancel: () => void; onSave: (patch: { label: string; url: string; local?: boolean }) => Promise<void> }) {
   const ui = props.ctx.ui
   const t = props.ctx.t
   const [label, setLabel] = createSignal(props.source.label)
   const [url, setUrl] = createSignal(props.source.url)
+  const [local, setLocal] = createSignal(props.source.local === true)
   const [saving, setSaving] = createSignal(false)
   const save = async () => {
     setSaving(true)
     try {
-      await props.onSave({ label: label(), url: url() })
+      await props.onSave({ label: label(), url: url(), ...(props.source.kind === "manifest" ? { local: local() } : {}) })
     } finally {
       setSaving(false)
     }
@@ -252,6 +257,7 @@ function SourceEditor(props: { ctx: Context; source: SourceStatus; onCancel: () 
         <ui.TextInput label={t("sources.label")} value={label()} onInput={setLabel} />
         <ui.TextInput class="oxm-grow" label={t("sources.url")} value={url()} onInput={setUrl} onSubmit={() => void save()} />
       </div>
+      <Show when={props.source.kind === "manifest"}><ui.Switch checked={local()} onChange={setLocal} label={t("sources.local")} /></Show>
       <div class="oxm-actions">
         <ui.Button size="small" variant="ghost" onClick={props.onCancel}>
           {t("cancel")}
@@ -334,6 +340,7 @@ function GitInstallDialog(props: { ctx: Context; model: Model; item: CatalogueIt
           <span class="oxm-badge">{t("sources.kind.git")}</span>
           <span class="oxm-muted">{t("git.listedBy", { sources: listedBy(props.item) })}</span>
           <span class="oxm-spacer" />
+          <ui.Button size="small" variant="neutral" onClick={() => openIntelligence(ctx, model, { name: spec() })}>{t("intelligence.button")}</ui.Button>
           <Show when={props.item.page}>
             <ui.Button size="small" variant="ghost" icon="github" onClick={() => ctx.system.openExternal(props.item.page)}>
               {t("detail.repository")}

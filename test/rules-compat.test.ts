@@ -49,7 +49,10 @@ describe("compatibility", () => {
     expect(fromManifest({ dependencies: { "@opencode/plugin": "2.3.0" } }, "2.4.4").verdict).toBe("compatible")
   })
 
-  test("engines.opencode wins", () => {
+  test("all host and peer ranges must admit the installed version", () => {
+    const conflicting = fromManifest({ peerDependencies: { "@opencode/plugin": ">=3.0.0" }, engines: { opencode: ">=2.0.0" } }, "2.4.4")
+    expect(conflicting.verdict).toBe("range")
+    expect(conflicting.sdkRange).toBe(">=3.0.0")
     expect(fromManifest({ peerDependencies: { "@opencode/plugin": "*" }, engines: { opencode: ">=3" } }, "2.4.4").verdict).toBe("range")
   })
 
