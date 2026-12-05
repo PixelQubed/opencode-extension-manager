@@ -79,6 +79,10 @@ class FakeRuntime {
   async update(targets: string[]) {
     this.updates.push(targets)
   }
+  projectList: string[] = []
+  async projects() {
+    return this.projectList.map((directory, index) => ({ id: `p${index}`, directory }))
+  }
 }
 
 const catalogue = {
@@ -93,6 +97,8 @@ let manager: Manager
 let cache = ""
 let history: Record<string, { at: number; options: unknown }[]>
 let flags: Record<string, boolean>
+/** When the fake server's event stream last connected; other events read as just now. */
+let connectedAt = 0
 const configPath = () => join(dir, "opencode.json")
 const plugins = async () => (JSON.parse(await readFile(configPath(), "utf8")) as { plugins: unknown[] }).plugins
 
@@ -106,6 +112,7 @@ beforeEach(async () => {
   ids = {}
   history = {}
   flags = {}
+  connectedAt = 0
   cache = join(dir, "cache")
   manager = new Manager({
     configDir: dir,
@@ -117,7 +124,7 @@ beforeEach(async () => {
     cache,
     history: { get: () => history as never, set: (next) => void (history = next) },
     autoUpdate: { get: () => flags, set: (next) => void (flags = next) },
-    lastEvent: () => Date.now(),
+    lastEvent: (type) => (type === "stream.connected" ? connectedAt : Date.now()),
     pollMs: 5,
     settleMs: 300,
   })
@@ -459,5 +466,105 @@ describe("install from Git", () => {
     await writeFile(configPath(), JSON.stringify({ plugins: [] }))
     for (const spec of ["opencode-a", "https://example.com/o/r", "git+ssh://host/o/r"]) expect((await manager.installGit(spec)).ok).toBe(false)
     expect(cli.calls).toHaveLength(0)
+  })
+})
+
+describe("plugin settings files", () => {
+  const configuration = {
+    format: 1,
+    targets: [{
+      kind: "file", id: "main", label: "Main settings", names: ["lp.jsonc", "lp.json"], project: "nearest", applies: "restart",
+      initial: { $schema: "https://example.com/lp.schema.json" },
+      schema: { inline: {
+        type: "object", additionalProperties: false,
+        properties: {
+          $schema: { type: "string" },
+          debug: { type: "boolean", default: false },
+          token: { type: "string" },
+          limits: { type: "object", properties: { turns: { type: "integer", default: 4, minimum: 1 } } },
+        },
+      } },
+    }],
+  }
+  const file = () => join(dir, "lp.jsonc")
+  const original = `{
+  // owner's note
+  "debug": false,
+  "token": "s3cr3t",
+  "legacy": 1, // older versions read this
+}
+`
+  async function setup(withFile = true) {
+    await writeFile(join(pluginDir, "package.json"), JSON.stringify({ name: "local-plugin", version: "0.1.0", opencode: { configuration } }))
+    await writeFile(configPath(), JSON.stringify({ plugins: [pluginDir] }))
+    if (withFile) await writeFile(file(), original)
+    return keyOf(pluginDir)
+  }
+
+  test("reads each scope masked, with defaults and the global file inherited by projects", async () => {
+    const project = join(dir, "proj")
+    await mkdir(project)
+    runtime.projectList = [project]
+    const key = await setup()
+    const info = await manager.settings(key, pluginDir)
+    expect(info.descriptor.source).toBe("package")
+    const main = info.files[0]!
+    expect(main.scopes.map((scope) => scope.scope)).toEqual(["", project])
+    expect(main.scopes[0]).toMatchObject({ file: file(), exists: true, secrets: 1, value: { debug: false, token: "«hidden»", legacy: 1 } })
+    expect(main.scopes[1]).toMatchObject({ file: join(project, ".opencode", "lp.jsonc"), exists: false, value: undefined })
+    expect(main.scopes[1]!.inherited).toMatchObject({ debug: false, token: "s3cr3t", limits: { turns: 4 } })
+  })
+
+  test("a save changes only what was edited: comments, unknown settings and hidden values stay", async () => {
+    const key = await setup()
+    const base = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!.value
+    const saved = await manager.setSettings(key, pluginDir, "main", "", { debug: true, token: "«hidden»", legacy: 1, limits: { turns: 2 } }, base as never)
+    expect(saved).toMatchObject({ ok: true, stages: { config: "succeeded" } })
+    expect(saved.message).toContain("Restart the server")
+    const text = await readFile(file(), "utf8")
+    expect(text).toContain("// owner's note")
+    expect(text).toContain('"token": "s3cr3t"')
+    expect(text).toContain('"legacy": 1, // older versions read this')
+    expect(text).toContain('"debug": true')
+    expect(saved.state.entries[0]!.restartReason).toBe("settings")
+    expect(Object.keys(history)).toEqual([expect.stringContaining("#main@")])
+    connectedAt = Date.now() + 1
+    expect((await manager.state()).entries[0]!.restartReason).toBe("")
+  })
+
+  test("invalid values, stale editors, broken files and unknown projects are refused without writing", async () => {
+    const key = await setup()
+    const base = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!.value
+    expect((await manager.setSettings(key, pluginDir, "main", "", { limits: { turns: 0 } }, base as never)).message).toContain("/limits/turns must be at least 1")
+    expect((await manager.setSettings(key, pluginDir, "main", "", { debug: true }, { debug: true })).message).toContain("changed since the editor opened")
+    expect((await manager.setSettings(key, pluginDir, "main", join(dir, "elsewhere"), { debug: true }, null)).message).toContain("not one the server reports")
+    expect(await readFile(file(), "utf8")).toBe(original)
+    await writeFile(file(), "{ broken")
+    expect((await manager.setSettings(key, pluginDir, "main", "", { debug: true }, null)).message).toContain("does not parse")
+    expect(await readFile(file(), "utf8")).toBe("{ broken")
+  })
+
+  test("a new project file is created with its initial lines, and its earlier state can be restored", async () => {
+    const project = join(dir, "proj")
+    await mkdir(project)
+    runtime.projectList = [project]
+    const key = await setup()
+    const saved = await manager.setSettings(key, pluginDir, "main", project, { debug: true }, null)
+    expect(saved.ok).toBe(true)
+    const created = join(project, ".opencode", "lp.jsonc")
+    expect(JSON.parse(await readFile(created, "utf8"))).toEqual({ $schema: "https://example.com/lp.schema.json", debug: true })
+    const after = (await manager.settings(key, pluginDir)).files[0]!.scopes[1]!
+    expect(after.history).toEqual([{ at: expect.any(Number), value: undefined }])
+    // Clearing keeps the $schema line, so the plugin falls back to the global file and its defaults.
+    expect((await manager.setSettings(key, pluginDir, "main", project, { $schema: "https://example.com/lp.schema.json" }, after.value as never)).ok).toBe(true)
+    expect(JSON.parse(await readFile(created, "utf8"))).toEqual({ $schema: "https://example.com/lp.schema.json" })
+  })
+
+  test("a plugin without a covering description gets no settings files", async () => {
+    await writeFile(configPath(), JSON.stringify({ plugins: [pluginDir] }))
+    const key = await keyOf(pluginDir)
+    const info = await manager.settings(key, pluginDir)
+    expect(info).toMatchObject({ files: [], none: "", descriptor: { source: "" } })
+    expect((await manager.setSettings(key, pluginDir, "main", "", {}, null)).message).toContain("No verified settings description")
   })
 })

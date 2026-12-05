@@ -28,8 +28,8 @@ describe("validate", () => {
     expect(validate({ n: 2 }, { type: "object", properties: { n: { type: "number" } } }).issues).toEqual([])
   })
   test("reports keywords it does not check instead of calling the options valid", () => {
-    const result = validate({ a: 1 }, { type: "object", properties: { a: { anyOf: [{ type: "string" }] } } })
-    expect(result.unchecked).toEqual(["anyOf"])
+    const result = validate({ a: 1 }, { type: "object", properties: { a: { allOf: [{ type: "string" }] } } })
+    expect(result.unchecked).toEqual(["allOf"])
   })
   test("without a schema only the shape is checked", () => {
     expect(validate({ anything: [1, { b: null }] }).issues).toEqual([])

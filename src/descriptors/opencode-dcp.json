@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "package": "@tarquinen/opencode-dcp",
+  "versions": "3.2.2",
+  "verified": {
+    "version": "3.2.2",
+    "on": "2026-12-05",
+    "evidence": [
+      "lib/config.ts of the installed 3.2.2 package: getConfigPaths, getConfig, defaultConfig, VALID_CONFIG_KEYS, validateConfigTypes",
+      "README.md of the installed 3.2.2 package, section Configuration",
+      "dcp.schema.json at tag v3.2.2, byte-identical to master on 2026-12-05"
+    ]
+  },
+  "documentation": "https://github.com/Opencode-DCP/opencode-dynamic-context-pruning#configuration",
+  "targets": [
+    {
+      "kind": "file",
+      "id": "dcp",
+      "label": "DCP settings",
+      "description": "Dynamic Context Pruning keeps its settings in its own file, not in OpenCode's plugin options. A project file overrides the global one setting by setting; lists of protected tools are added together.",
+      "names": ["dcp.jsonc", "dcp.json"],
+      "global": true,
+      "project": "nearest",
+      "merge": "deep",
+      "schema": {
+        "url": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/v3.2.2/dcp.schema.json",
+        "sha256": "8f6c726198215704fd478fdc896246d39dd8486119d247b2804a57961753cf27"
+      },
+      "overrides": {
+        "/turnProtection/turns": { "minimum": 1 },
+        "/strategies/purgeErrors/turns": { "minimum": 1 },
+        "/commands/protectedTools": { "description": "Additional tool names or wildcard patterns to protect from pruning via commands (e.g. /dcp sweep). Always added to DCP's built-in list: task, skill, todowrite, todoread, compress, batch, plan_enter, plan_exit, write, edit." },
+        "/compress/protectedTools": { "description": "Tool names whose completed outputs are appended to the compression. Always added to DCP's built-in list: task, skill, todowrite, todoread." },
+        "/showUpdateToasts": { "type": "boolean", "deprecated": true, "description": "Accepted by DCP 3.2.2 so older files still load." }
+      },
+      "applies": "restart",
+      "appliesNote": "DCP reads this file once, when the server loads it. Restart the server (or OpenCode) for a change to take effect.",
+      "initial": {
+        "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json"
+      }
+    }
+  ],
+  "environment": []
+}

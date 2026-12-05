@@ -26,6 +26,7 @@ import { IdleUpdater } from "./idle-update"
 import { Icons } from "./icons"
 import { type SelfSettings, readSelfSettings } from "./self-settings"
 import { Manager } from "./manager"
+import { SchemaStore } from "./plugin-settings"
 import { Restart, relaunchElectron } from "./restart"
 import { Runtime } from "./runtime"
 
@@ -163,6 +164,7 @@ export function main(ctx: MainContext): void {
     catalogue,
     ids: { get: () => ids.value, set: (next) => ids.set(next) },
     history: { get: () => history.value, set: (next) => history.set(next) },
+    schemas: new SchemaStore({ dir: join(cacheDir(), "schemas"), fetch: publicFetch }),
     autoUpdate: { get: () => flags.value, set: (next) => flags.set(next) },
     lastEvent: (type) => events.get(type) ?? 0,
     status: () => ({
@@ -244,6 +246,10 @@ export function main(ctx: MainContext): void {
     // The values are returned to the window that asked; they are never logged.
     revealOptions: (input) => logged("revealOptions", async () => json((await manager.revealOptions(input.key, input.spec)) ?? null)),
     setOptions: (input) => mutation("setOptions", () => manager.setOptions(input.key, input.spec, input.value, input.base)),
+    settings: (input) => logged("settings", async () => json(await manager.settings(input.key, input.spec))),
+    // The values are returned to the window that asked; they are never logged.
+    revealSettings: (input) => logged("revealSettings", async () => json((await manager.revealSettings(input.key, input.spec, input.target, input.scope)) ?? null)),
+    setSettings: (input) => mutation("setSettings", () => manager.setSettings(input.key, input.spec, input.target, input.scope, input.value, input.base)),
     restart: (input) => logged("restart", async () => json(await restart.request(input.reason, input.whenIdle, input.server))),
     cancelRestart: () => logged("cancelRestart", async () => json(restart.cancel())),
     sources: () => logged("sources", async () => json(catalogue.status(sources()))),

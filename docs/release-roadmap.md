@@ -7,7 +7,7 @@ The [qualification record](qualification.md) defines the tested scope, platform 
 | M1 · Plugin lifecycle | Completed | Version policies, pinning and unpinning, automatic refresh, plugin configuration and guarded restart controls. |
 | M2 · Discovery sources | Completed within qualified scope | OpenDock, npm, Git repositories, custom catalogues, source management, provenance and resilient caching. [Source handling](sources.md) |
 | M3 · Plugin intelligence | Completed within qualified scope | Compatibility reports, conflicts, maintenance assessments, ranked alternatives and catalogue network security. [Evidence model](intelligence.md) |
-| M4 · UI and usability | Visual acceptance not passed on first review; [refinements qualified](qualification.md#milestone-4-owner-feedback) · current, awaiting owner hands-on acceptance | Compact list and grid views, persistent view, source, filtering and sorting, consistent plugin icons, meaningful status colours, search and navigation, versions, pins and runtime observations, accessible compatibility and conflict indicators, maintenance and alternatives, responsive and keyboard operation, consistent loading, error and empty states, native OpenCode design and light/dark Desktop qualification. |
+| M4 · UI and usability | Open. Visual acceptance not passed on first review; [refinements qualified](qualification.md#milestone-4-owner-feedback); configuration acceptance reopened, [descriptor-based settings qualified](qualification.md#milestone-4-configuration-acceptance) · awaiting owner hands-on acceptance | Compact list and grid views, persistent view, source, filtering and sorting, consistent plugin icons, meaningful status colours, search and navigation, versions, pins and runtime observations, accessible compatibility and conflict indicators, maintenance and alternatives, responsive and keyboard operation, consistent loading, error and empty states, native OpenCode design and light/dark Desktop qualification. |
 | M5 · Public release | Pending | Stable 0.2.0-rc.1 candidate, reproducible standalone packaging, installation, upgrade and rollback qualification, actual Git plugin installation, final security and privacy review, licence compliance and upstream attribution, README, screenshots and configuration documentation, changelog and known limitations, platform and OpenCode compatibility reporting, and final owner acceptance before publication. |
 
 M4 ends with the owner's visual decision. M5 and publication require separate approval.
@@ -29,4 +29,14 @@ The first M4 candidate did not pass visual acceptance. The feedback and how the 
 | Disable or remove the manager safely | Three confirmed choices with exact recovery; all three verified in isolation, which corrected the local-install recovery. |
 | Verify host versions | Desktop and server are 2.4.5; the M4 record is corrected. |
 
-Next: owner hands-on acceptance of the refined candidate. M5 has not started and nothing is published.
+## M4 configuration acceptance (5 December 2026)
+
+The owner kept M4 open: the options editor relied on plugins declaring an OpenCode options schema, which none of
+Token Usage, DCP or Antigravity does. Settings now come from declarative descriptors (the package's own, or bundled and
+verified per version) covering settings files, published schemas, documented defaults, global and project scopes,
+inherited values, environment variables and plugin-owned controls; a plugin with nothing to configure says so. Edits
+keep comments, unknown keys and secrets, and restart needs and rollback were qualified against DCP's observed
+behaviour. See [configuration](configuration.md).
+
+Next: owner hands-on acceptance of the refined candidate, including plugin settings. M4 stays open until then. M5 has
+not started and nothing is published.

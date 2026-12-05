@@ -227,6 +227,17 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-input[aria-invalid="true"] { border-color: ${danger}; }
 .oxm-list-editor { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .oxm-list-editor > div { display: flex; align-items: center; gap: 4px; }
+.oxm-opt[data-wide] .oxm-opt-control { flex: 1 1 100%; justify-content: flex-start; flex-wrap: nowrap; align-items: flex-start; }
+.oxm-opt[data-wide] .oxm-list-editor { flex: 1 1 auto; }
+.oxm-opt-intro { margin: 2px 14px 0; }
+.oxm-opt-issue[data-tone="warn"], .oxm-issues li[data-tone="warn"] { color: ${warn}; }
+.oxm-map-editor > div > .oxm-input:first-child { flex: 0 1 45%; }
+.oxm-editor-actions { display: flex; align-items: center; gap: 8px; }
+.oxm-settings, .oxm-settings-file { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.oxm-settings > p, .oxm-settings-file > p { margin: 0; }
+.oxm-path { font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.oxm-link { color: var(--v2-text-text-accent, ${info}); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.oxm-link:focus-visible { outline: ${focus}; outline-offset: 1px; border-radius: 2px; }
 .oxm-advanced > summary { cursor: pointer; font-size: 12.5px; color: ${muted}; padding: 4px 0; }
 .oxm-advanced[open] > summary { margin-bottom: 8px; }
 

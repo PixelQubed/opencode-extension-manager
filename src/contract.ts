@@ -48,6 +48,14 @@ export const Manager = Ipc.define({
     setAutoUpdate: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, enabled: Schema.Boolean }), output: Schema.Json },
     optionsInfo: { input: Key, output: Schema.Json },
     revealOptions: { input: Key, output: Schema.Json },
+    /** How a plugin is configured: descriptor, settings files per scope, environment variables. Read-only. */
+    settings: { input: Key, output: Schema.Json },
+    revealSettings: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, target: Schema.String, scope: Schema.String }), output: Schema.Json },
+    /** `value` null empties the file's settings; `base` is what the editor opened with (null for none). */
+    setSettings: {
+      input: Schema.Struct({ key: Schema.String, spec: Schema.String, target: Schema.String, scope: Schema.String, value: Schema.Json, base: Schema.Json }),
+      output: Schema.Json,
+    },
     /** `value` null removes the options; `base` is what the editor opened with (null for none). */
     setOptions: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, value: Schema.Json, base: Schema.Json }), output: Schema.Json },
     /** `server` also restarts the background server with `opencode service restart`. */

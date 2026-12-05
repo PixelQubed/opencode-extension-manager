@@ -35,6 +35,9 @@ export interface JsonSchema {
   readonly maxItems?: number
   readonly format?: string
   readonly writeOnly?: boolean
+  readonly oneOf?: readonly JsonSchema[]
+  readonly anyOf?: readonly JsonSchema[]
+  readonly deprecated?: boolean
   readonly [keyword: string]: unknown
 }
 
@@ -42,6 +45,8 @@ export interface Issue {
   /** A JSON pointer-like path, `/` for the whole object. */
   readonly path: string
   readonly message: string
+  /** A property the schema does not declare. The plugin may ignore it or warn; the value itself is kept. */
+  readonly undeclared?: boolean
 }
 
 export interface Validation {
@@ -54,6 +59,7 @@ const KNOWN = new Set([
   "$schema", "$id", "$comment", "type", "title", "description", "default", "examples", "enum", "const", "properties",
   "required", "additionalProperties", "items", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
   "minLength", "maxLength", "pattern", "minItems", "maxItems", "format", "writeOnly", "readOnly", "deprecated",
+  "oneOf", "anyOf", "allowTrailingCommas", "markdownDescription",
 ])
 
 const kindOf = (value: Json): string =>
@@ -72,6 +78,20 @@ function check(value: Json, schema: JsonSchema, path: string, issues: Issue[], u
     const types = Array.isArray(schema.type) ? schema.type : [schema.type as string]
     if (!types.some((type) => typeMatches(value, type))) {
       issues.push({ path, message: `must be ${types.join(" or ")}, not ${kindOf(value)}` })
+      return
+    }
+  }
+  // `oneOf` and `anyOf` are checked as "one of these shapes": the value must satisfy at least one alternative. The
+  // alternatives plugins use (a number or a percentage string) never overlap, so this matches `oneOf` for them.
+  const alternatives = schema.oneOf ?? schema.anyOf
+  if (alternatives?.length) {
+    const fits = alternatives.some((alternative) => {
+      const inner: Issue[] = []
+      check(value, alternative, path, inner, unchecked)
+      return inner.length === 0
+    })
+    if (!fits) {
+      issues.push({ path, message: `must be ${alternatives.map(describeShape).join(" or ")}` })
       return
     }
   }
@@ -108,10 +128,16 @@ function check(value: Json, schema: JsonSchema, path: string, issues: Issue[], u
     for (const [key, item] of Object.entries(value)) {
       const property = schema.properties?.[key]
       if (property) check(item, property, join(path, key), issues, unchecked)
-      else if (schema.additionalProperties === false) issues.push({ path: join(path, key), message: "is not an option this plugin declares" })
+      else if (schema.additionalProperties === false) issues.push({ path: join(path, key), message: "is not an option this plugin declares", undeclared: true })
       else if (schema.additionalProperties && typeof schema.additionalProperties === "object") check(item, schema.additionalProperties, join(path, key), issues, unchecked)
     }
   }
+}
+
+/** A short description of an alternative, for "must be a number or text matching …". */
+function describeShape(schema: JsonSchema): string {
+  const type = Array.isArray(schema.type) ? schema.type.join(" or ") : schema.type ?? "a value"
+  return schema.pattern ? `${type} matching ${schema.pattern}` : String(type)
 }
 
 /** Validates options against a schema; without one, only that the options form a JSON object. */

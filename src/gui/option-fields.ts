@@ -9,10 +9,25 @@ export const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify
 export const pointer = (path: readonly string[]) => (path.length ? "/" + path.map((key) => key.replace(/~/g, "~0").replace(/\//g, "~1")).join("/") : "/")
 
 /** What the form shows for a schema, or `json` when only the JSON editor can edit it faithfully. */
-export type FieldKind = "boolean" | "enum" | "number" | "integer" | "string" | "list" | "object" | "json"
+export type FieldKind = "boolean" | "enum" | "number" | "integer" | "string" | "mixed" | "list" | "map" | "object" | "json"
+
+const SCALAR = new Set<FieldKind>(["string", "number", "integer", "enum", "mixed"])
+
+/**
+ * A `oneOf`/`anyOf` whose alternatives are all numbers or strings (such as "a number or a percentage") is one text
+ * field: what reads as a number is stored as a number, anything else as text, and validation says which fits.
+ */
+function mixed(schema: JsonSchema): boolean {
+  const alternatives = schema.oneOf ?? schema.anyOf
+  return Boolean(alternatives?.length) && alternatives!.every((item) => {
+    const kind = fieldKind(item)
+    return kind === "string" || kind === "number" || kind === "integer"
+  })
+}
 
 export function fieldKind(schema: JsonSchema): FieldKind {
   if (schema.enum?.length && schema.enum.every((option) => typeof option === "string" || typeof option === "number")) return "enum"
+  if (mixed(schema)) return "mixed"
   const types = (Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : []).filter((type) => type !== "null")
   if (types.length !== 1) return "json"
   const type = types[0]
@@ -20,10 +35,14 @@ export function fieldKind(schema: JsonSchema): FieldKind {
   if (type === "array") {
     const items = schema.items
     if (!items) return "json"
-    const kind = fieldKind(items)
-    return kind === "string" || kind === "number" || kind === "integer" || kind === "enum" ? "list" : "json"
+    return SCALAR.has(fieldKind(items)) ? "list" : "json"
   }
-  if (type === "object") return schema.properties && Object.keys(schema.properties).length ? "object" : "json"
+  if (type === "object") {
+    if (schema.properties && Object.keys(schema.properties).length) return "object"
+    // A map from names the owner chooses (such as provider/model ids) to simple values.
+    const extra = schema.additionalProperties
+    return extra && typeof extra === "object" && SCALAR.has(fieldKind(extra)) ? "map" : "json"
+  }
   return "json"
 }
 
@@ -54,3 +73,13 @@ export function withValue(root: JsonObject, path: readonly string[], value: Json
   return next
 }
 
+
+/** Text typed into a number-or-text field: a plain number is stored as a number, anything else as typed. */
+export function parseMixed(raw: string): Json | undefined {
+  const text = raw.trim()
+  if (text === "") return undefined
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text
+}
+
+/** Properties the form leaves out: the `$schema` pointer, and deprecated settings that are not set. */
+export const hiddenProperty = (key: string, schema: JsonSchema, value: Json | undefined) => key.startsWith("$") || (schema.deprecated === true && value === undefined)

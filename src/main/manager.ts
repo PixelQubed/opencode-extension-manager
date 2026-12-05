@@ -27,14 +27,17 @@ import { tmpdir } from "node:os"
 import { dirname, resolve } from "node:path"
 import type { Catalogue } from "../core/catalogue"
 import { describe } from "../core/http"
-import { type Json, type JsonObject, hasPlaceholder, mask, unmask, validate } from "../core/options"
+import { type FileTarget, deepDefaults, deepMerge } from "../core/descriptor"
+import { applyChanges, changes, parseJsonc } from "../core/jsonc-edit"
+import { type Json, type JsonObject, type JsonSchema, hasPlaceholder, mask, unmask, validate } from "../core/options"
 import { disableRule, enableRule, evaluateRules, exactDisableRules, isControlSpec, parseControl } from "../core/rules"
 import { parseGitLocation, sameRepository } from "../core/sources"
 import { type VersionPolicy, isExactVersion, isGitSpec, isPackageName, maxSatisfying, newer, parseSpec, policyOf, specFor } from "../core/spec"
-import type { InstalledEntry, ManagerState, Mutation, OptionsInfo, PolicyPreview, RestartStatus, Stage, UpdateCheck } from "../types"
+import type { InstalledEntry, ManagerState, Mutation, OptionsInfo, PolicyPreview, RestartStatus, SettingsFile, SettingsInfo, SettingsScope, Stage, UpdateCheck } from "../types"
 import { type Cli, classify } from "./cli"
-import { type ConfigSet, type Edit, type Entry, arrayKey, arrayLength, editConfig, optionsEdit, readConfig, serialise, specPath, targetFile } from "./config"
+import { type ConfigSet, type Edit, type Entry, arrayKey, arrayLength, atomicWrite, editConfig, optionsEdit, readConfig, readFileState, serialise, specPath, targetFile } from "./config"
 import { type PackageOnDisk, onDisk, openCodeCache, schemaOf } from "./packages"
+import { type FoundDescriptor, SchemaStore, descriptorFor, locate, resolveSchema } from "./plugin-settings"
 import { type Runtime, type RuntimePlugin, matchRuntime, normalisePath } from "./runtime"
 
 export const SELF_ID = "extension-manager"
@@ -67,6 +70,8 @@ export interface ManagerOptions {
   /** OpenCode's cache directory, where it installs registry plugins; defaults to the server's own. */
   readonly cache?: string
   readonly history?: HistoryStore
+  /** Published settings schemas, fetched once and checked against the descriptor's hash. */
+  readonly schemas?: SchemaStore
   readonly autoUpdate?: FlagStore
   /** When the server last sent an event of this type (epoch ms); 0 when never. */
   readonly lastEvent?: (type: string) => number
@@ -104,6 +109,8 @@ export class Manager {
   private readonly pending = new Map<string, number>()
   /** Identities changed here since the app started: terminal sessions may still run the code they began with. */
   private readonly touched = new Set<string>()
+  /** Identities whose own settings file was saved here and which read it only when loaded, with when. */
+  private readonly settingsSaved = new Map<string, number>()
   private readonly cache: string
   private readonly poll: number
   private readonly settle: number
@@ -207,7 +214,7 @@ export class Manager {
       status,
       runtimeVersion,
       installedVersion,
-      restartReason: stale ? "stale" : this.touched.has(identity) && features.includes("tui") ? "terminal" : "",
+      restartReason: stale ? "stale" : this.settingsPending(identity) ? "settings" : this.touched.has(identity) && features.includes("tui") ? "terminal" : "",
       autoUpdate,
       error: runtime?.state.status === "failed" ? runtime.state.error : "",
       rule: verdict?.rule?.raw ?? "",
@@ -719,7 +726,7 @@ export class Manager {
     const entry = this.find(set, key, spec)
     if (!entry) return undefined
     const found = await onDisk(entry.spec, entry.file, this.cache)
-    const declared = await schemaOf(found)
+    const declared = await this.optionsSchema(entry.spec, found)
     const current = entry.options as JsonObject | undefined
     const { masked, secrets } = current ? mask(current, declared.schema) : { masked: undefined, secrets: new Map<string, string>() }
     return { dir, entry, found, declared, current, masked, secrets, identity: this.identity(entry) }
@@ -828,6 +835,205 @@ export class Manager {
     const list = [{ at: Date.now(), options }, ...(all[identity] ?? [])].slice(0, HISTORY_LIMIT)
     all[identity] = list
     store.set(all)
+  }
+
+  /** A package's own options schema, else the one a covering descriptor documents for its inline options. */
+  private async optionsSchema(spec: string, found: PackageOnDisk): Promise<{ schema?: JsonSchema; source: string; error: string }> {
+    const declared = await schemaOf(found)
+    if (declared.schema || declared.error) return declared
+    const { descriptor, covered } = this.describe(spec, found)
+    const target = covered ? descriptor?.targets.find((item) => item.kind === "options") : undefined
+    if (!target) return declared
+    return resolveSchema(target.schema, target.overrides, found, this.schemas())
+  }
+
+  private describe(spec: string, found: PackageOnDisk): FoundDescriptor {
+    const parsed = parseSpec(spec)
+    const name = parsed.kind === "npm" ? parsed.name : typeof found.manifest?.name === "string" ? found.manifest.name : ""
+    return name ? descriptorFor(name, found) : { source: "", covered: undefined, errors: [] }
+  }
+
+  private schemas(): SchemaStore {
+    return this.options.schemas ?? new SchemaStore({ dir: resolve(tmpdir(), "extension-manager-schemas") })
+  }
+
+  /** A saved settings file the plugin has not loaded yet: cleared once the server's event stream reconnects. */
+  private settingsPending(identity: string): boolean {
+    const at = this.settingsSaved.get(identity)
+    if (at === undefined) return false
+    if ((this.options.lastEvent?.("stream.connected") ?? 0) > at) {
+      this.settingsSaved.delete(identity)
+      return false
+    }
+    return true
+  }
+
+  private async settingsContext(key: string, spec: string) {
+    const set = await readConfig(this.dirOf(key))
+    const entry = this.find(set, key, spec)
+    if (!entry) return undefined
+    const found = await onDisk(entry.spec, entry.file, this.cache)
+    const described = this.describe(entry.spec, found)
+    return { entry, found, described, identity: this.identity(entry) }
+  }
+
+  /** Reads one scope of a settings file, secrets masked. */
+  private async readScope(target: FileTarget, schema: JsonSchema | undefined, scope: string) {
+    const location = await locate(target, this.options.configDir, scope)
+    if (!location) return undefined
+    const file = await readFileState(location.file)
+    const parsed = file.exists ? parseJsonc(file.text) : { value: undefined, error: "" }
+    const current = parsed.value
+    const { masked, secrets } = current ? mask(current, schema) : { masked: undefined, secrets: new Map<string, string>() }
+    return { location, file, current, masked, secrets, parseError: parsed.error }
+  }
+
+  /**
+   * How the plugin is configured: its descriptor, each settings file with its global and project scopes, its
+   * environment variables, and whether it documents its inline options. Read-only.
+   */
+  async settings(key: string, spec: string): Promise<SettingsInfo> {
+    const context = await this.settingsContext(key, spec)
+    if (!context) throw new Error(MOVED(spec))
+    const { entry, found, described, identity } = context
+    const descriptor = described.descriptor
+    const usable = descriptor && described.covered === true ? descriptor : undefined
+    const projects = await this.projectDirs()
+    const files: SettingsFile[] = []
+    for (const target of usable?.targets ?? []) {
+      if (target.kind !== "file") continue
+      const resolved = await resolveSchema(target.schema, target.overrides, found, this.schemas())
+      const defaults = deepDefaults(resolved.schema)
+      const scopes: SettingsScope[] = []
+      let global: Json | undefined
+      for (const scope of ["", ...(target.project ? projects : [])]) {
+        const read = await this.readScope(target, resolved.schema, scope)
+        if (!read) continue
+        if (scope === "") global = read.current
+        const inherited = scope && target.merge === "deep" ? deepMerge(defaults, global) : defaults
+        const history = (this.options.history?.get()[`${identity}#${target.id}@${scope}`] ?? []).map((item) => ({ at: item.at, value: item.options === null ? undefined : item.options }))
+        scopes.push({ scope, file: read.location.file, exists: read.location.exists, shared: read.location.shared, value: read.masked, secrets: read.secrets.size, parseError: read.parseError, inherited: inherited ?? {}, history })
+      }
+      files.push({
+        id: target.id,
+        label: target.label,
+        description: target.description,
+        names: target.names,
+        merge: target.merge,
+        applies: target.applies,
+        appliesNote: target.appliesNote,
+        ...(resolved.schema ? { schema: resolved.schema } : {}),
+        schemaSource: resolved.source,
+        schemaError: resolved.error,
+        scopes,
+      })
+    }
+    const options = usable?.targets.find((item) => item.kind === "options")
+    return {
+      key,
+      spec: entry.spec,
+      name: parseSpec(entry.spec).kind === "npm" ? parseSpec(entry.spec).name : typeof found.manifest?.name === "string" ? found.manifest.name : entry.spec,
+      installedVersion: found.version,
+      descriptor: {
+        source: described.source,
+        versions: descriptor?.versions ?? "",
+        verifiedVersion: descriptor?.verified.version ?? "",
+        verifiedOn: descriptor?.verified.on ?? "",
+        evidence: descriptor?.verified.evidence ?? [],
+        documentation: descriptor?.documentation ?? "",
+        covered: described.covered ?? null,
+        errors: described.errors,
+      },
+      none: usable?.none ?? "",
+      controls: usable?.controls ?? "",
+      environment: usable?.environment ?? [],
+      optionsTarget: options ? { label: options.label, description: options.description, applies: options.applies, appliesNote: options.appliesNote } : null,
+      files,
+    }
+  }
+
+  private async settingsTarget(key: string, spec: string, id: string) {
+    const context = await this.settingsContext(key, spec)
+    if (!context) return { error: MOVED(spec) }
+    const { descriptor, covered } = context.described
+    if (!descriptor || covered !== true) return { error: "No verified settings description covers the installed version of this plugin, so its settings file is not edited here." }
+    const target = descriptor.targets.find((item): item is FileTarget => item.kind === "file" && item.id === id)
+    if (!target) return { error: "This plugin has no such settings file." }
+    const resolved = await resolveSchema(target.schema, target.overrides, context.found, this.schemas())
+    return { ...context, target, resolved, error: "" }
+  }
+
+  /** The project directories the server reports; none when it cannot be asked. */
+  private async projectDirs(): Promise<string[]> {
+    try {
+      return (await this.options.runtime.projects()).map((project) => project.directory)
+    } catch {
+      return []
+    }
+  }
+
+  private async scopeAllowed(scope: string): Promise<boolean> {
+    if (scope === "") return true
+    return (await this.projectDirs()).some((directory) => comparable(directory) === comparable(scope))
+  }
+
+  /** A settings file's values as written, secrets included. Only for an explicit "show hidden values". */
+  async revealSettings(key: string, spec: string, id: string, scope: string): Promise<Json | undefined> {
+    const context = await this.settingsTarget(key, spec, id)
+    if (context.error || !("target" in context)) throw new Error(context.error)
+    if (!(await this.scopeAllowed(scope))) throw new Error("That project is not one the server reports.")
+    const read = await this.readScope(context.target, context.resolved.schema, scope)
+    return read?.current
+  }
+
+  /**
+   * Saves one scope of a plugin's own settings file. Only the settings that differ from what the editor opened
+   * with are changed in the file, so comments, unknown settings and hidden values stay as they are. `base` must
+   * still match the file; `value` null empties the file's settings (the plugin then uses its defaults).
+   */
+  setSettings(key: string, spec: string, id: string, scope: string, value: Json | null, base: Json | null): Promise<Mutation> {
+    return this.exclusive(async () => {
+      const context = await this.settingsTarget(key, spec, id)
+      if (context.error || !("target" in context)) return this.result(false, context.error, SKIPPED)
+      const { target, resolved, identity, entry } = context
+      if (!(await this.scopeAllowed(scope))) return this.result(false, "That project is not one the server reports. Nothing was saved.", SKIPPED)
+      if (resolved.error) return this.result(false, `The settings schema could not be used: ${resolved.error}. Nothing was saved.`, SKIPPED)
+      const read = await this.readScope(target, resolved.schema, scope)
+      if (!read) return this.result(false, "This plugin does not read settings for that scope. Nothing was saved.", SKIPPED)
+      if (read.parseError) return this.result(false, `${read.location.file} does not parse (${read.parseError}), so it is not changed. Fix the file by hand first.`, SKIPPED)
+      if (!same(read.masked ?? null, base)) return this.result(false, "The settings file changed since the editor opened. Nothing was saved; reopen the editor to see it.", SKIPPED)
+      const restored = value === null ? {} : unmask(value, read.secrets)
+      if (hasPlaceholder(restored)) return this.result(false, "A hidden value was moved or renamed, so it cannot be restored. Show hidden values and type it again. Nothing was saved.", SKIPPED)
+      if (!restored || typeof restored !== "object" || Array.isArray(restored)) return this.result(false, "Settings must be a JSON object. Nothing was saved.", SKIPPED)
+      const blocking = validate(restored, resolved.schema).issues.filter((issue) => !issue.undeclared)
+      if (blocking.length > 0) {
+        const issues = blocking.slice(0, 5).map((issue) => `${issue.path} ${issue.message}`).join("; ")
+        return this.result(false, `The settings do not match the plugin's schema: ${issues}. Nothing was saved.`, SKIPPED)
+      }
+      const before = read.current ?? {}
+      const wanted = read.location.exists ? (restored as JsonObject) : ({ ...target.initial, ...(restored as JsonObject) } as JsonObject)
+      const list = changes(before, wanted)
+      if (list.length === 0) return this.result(true, "The settings are unchanged.", SKIPPED)
+      const text = applyChanges(read.file.text, list)
+      const check = parseJsonc(text)
+      if (check.error || !same(check.value, wanted)) return this.result(false, "The edit could not be applied to the file exactly. Nothing was saved.", SKIPPED)
+      try {
+        await serialise(() => atomicWrite(read.file, text))
+      } catch (error) {
+        return this.result(false, `${describe(error)}. Nothing was saved.`, { command: "skipped", config: "failed", runtime: "skipped" })
+      }
+      this.remember(`${identity}#${target.id}@${scope}`, read.location.exists ? (read.masked ?? null) : null)
+      if (target.applies !== "live") this.settingsSaved.set(identity, Date.now())
+      const name = parseSpec(entry.spec).kind === "npm" ? parseSpec(entry.spec).name : target.label
+      const where = read.location.file
+      const message =
+        target.applies === "live"
+          ? `${name}'s settings are saved to ${where}; the plugin applies them as it runs.`
+          : target.applies === "reload"
+            ? `${name}'s settings are saved to ${where}. They apply when the plugin is next loaded.`
+            : `${name}'s settings are saved to ${where}. Restart the server for the plugin to read them.`
+      return this.result(true, message, { command: "skipped", config: "succeeded", runtime: "skipped" })
+    })
   }
 
   /** Read-only: the server's own update check, plus the latest npm version of every registry entry. */

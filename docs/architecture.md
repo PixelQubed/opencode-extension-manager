@@ -107,6 +107,16 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     line), and uninstall (recovery is `opencode plugin add <spec>`, or for a local directory, which that command
     refuses, adding the line back to the config). The manager refuses all of these unless the window passes the
     explicit `self` confirmation.
+22. **Plugin settings come from declarative descriptors, not from the assumption that every plugin reads inline
+    `options`.** A descriptor is JSON data (the package's own `opencode.configuration`, or one bundled with the
+    manager and verified against one npm range) that names the plugin's settings files by bare name, its schema
+    (inline, a package file, or a published HTTPS schema pinned by SHA-256 on an allow-listed host), refinements the
+    code enforces, scopes, merge rule, when changes apply, environment variables and settings kept in the plugin's own
+    interface. It is never run, cannot name a path, and the manager alone supplies the folders: the global config
+    folder and `.opencode` folders of projects the server reports. Saves are minimal JSONC edits that keep comments,
+    formatting, unknown keys and untouched secrets, refused on concurrent change, parse errors or rule violations;
+    a restart-applied save marks the plugin "Restart pending" until the server reconnects. Details in
+    [configuration](configuration.md).
 
 ## IPC naming constraint
 
