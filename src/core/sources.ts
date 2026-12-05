@@ -42,6 +42,8 @@ export interface SourceConfig {
   readonly enabled: boolean
   readonly builtin: boolean
   readonly addedAt: number
+  /** An explicit opt-in to the literal loopback catalogue only. */
+  readonly local?: boolean
 }
 
 export const BUILTIN_SOURCES: readonly SourceConfig[] = [
@@ -103,9 +105,10 @@ export function pageOf(location: GitLocation): string {
 }
 
 /** Checks a source the owner is adding; returns the reason it cannot be used, or "". */
-export function checkSource(kind: SourceKind, url: string): string {
+export function checkSource(kind: SourceKind, url: string, local = false): string {
   if (kind === "opendock" || kind === "npm") return "OpenDock and npm are built in"
   const text = url.trim()
+  if (kind === "git" && local) return "Local access applies only to a loopback manifest"
   if (kind === "git") return parseGitLocation(text) ? "" : "Give a GitHub or GitLab repository, such as https://github.com/owner/repo"
   let parsed: URL
   try {
@@ -114,6 +117,9 @@ export function checkSource(kind: SourceKind, url: string): string {
     return "Give the manifest's full https:// address"
   }
   if (parsed.username || parsed.password) return "Addresses with a user name or password are not stored; use a public address"
+  const isLocal = LOOPBACK.has(parsed.hostname)
+  if (local && !isLocal) return "Local access is only for localhost, 127.0.0.1 or [::1]"
+  if (isLocal && !local) return "Enable local catalogue access for a loopback address"
   if (!allowedUrl(parsed)) return "Only https:// addresses are read (or http:// on this machine's loopback address)"
   return ""
 }
@@ -333,6 +339,7 @@ export interface NewSource {
   readonly kind: SourceKind
   readonly url: string
   readonly label: string
+  readonly local?: boolean
 }
 
 /** The address as compared for duplicates: a repository by host, owner and name; a manifest by URL. */
@@ -361,7 +368,7 @@ export type SourceEdit = { readonly ok: true; readonly sources: SourceConfig[]; 
 
 /** Adds a source after checking it; nothing is read or installed here. */
 export function addSource(stored: readonly SourceConfig[], input: NewSource, now: number): SourceEdit {
-  const problem = checkSource(input.kind, input.url)
+  const problem = checkSource(input.kind, input.url, input.local)
   if (problem) return { ok: false, error: problem }
   const all = withBuiltins(stored)
   const key = addressKey(input.kind, input.url)
@@ -370,27 +377,28 @@ export function addSource(stored: readonly SourceConfig[], input: NewSource, now
   const label = input.label.trim().slice(0, 80) || defaultLabel(input.kind, input.url)
   let id = `src-${now.toString(36)}`
   while (all.some((source) => source.id === id)) id = `${id}x`
-  const source: SourceConfig = { id, kind: input.kind, label, url: input.url.trim(), enabled: true, builtin: false, addedAt: now }
+  const source: SourceConfig = { id, kind: input.kind, label, url: input.url.trim(), enabled: true, builtin: false, addedAt: now, local: input.local === true }
   return { ok: true, sources: [...stored.filter((item) => !item.builtin || BUILTIN_SOURCES.some((builtin) => builtin.id === item.id)), source], source }
 }
 
 /** Renames, re-addresses, enables or disables a source. A built-in source can only be enabled or disabled. */
-export function updateSource(stored: readonly SourceConfig[], id: string, patch: { readonly label?: string; readonly url?: string; readonly enabled?: boolean }): SourceEdit {
+export function updateSource(stored: readonly SourceConfig[], id: string, patch: { readonly label?: string; readonly url?: string; readonly enabled?: boolean; readonly local?: boolean }): SourceEdit {
   const all = withBuiltins(stored)
   const current = all.find((source) => source.id === id)
   if (!current) return { ok: false, error: "That source no longer exists." }
-  if (current.builtin && (patch.label !== undefined || patch.url !== undefined)) return { ok: false, error: `${current.label} is built in; it can only be enabled or disabled.` }
+  if (current.builtin && (patch.label !== undefined || patch.url !== undefined || patch.local !== undefined)) return { ok: false, error: `${current.label} is built in; it can only be enabled or disabled.` }
   let url = current.url
-  if (patch.url !== undefined && patch.url.trim() !== current.url) {
-    const problem = checkSource(current.kind, patch.url)
+  const local = patch.local ?? current.local ?? false
+  if ((patch.url !== undefined && patch.url.trim() !== current.url) || patch.local !== undefined) {
+    const problem = checkSource(current.kind, patch.url ?? current.url, local)
     if (problem) return { ok: false, error: problem }
-    const key = addressKey(current.kind, patch.url)
+    const key = addressKey(current.kind, patch.url ?? current.url)
     const clash = all.find((source) => source.id !== id && !source.builtin && addressKey(source.kind, source.url) === key)
     if (clash) return { ok: false, error: `That address is already listed as "${clash.label}".` }
-    url = patch.url.trim()
+    url = (patch.url ?? current.url).trim()
   }
   const label = patch.label !== undefined ? patch.label.trim().slice(0, 80) || defaultLabel(current.kind, url) : current.label
-  const next: SourceConfig = { ...current, label, url, enabled: patch.enabled ?? current.enabled }
+  const next: SourceConfig = { ...current, label, url, local, enabled: patch.enabled ?? current.enabled }
   const others = stored.filter((source) => source.id !== id)
   return { ok: true, sources: [...others, next], source: next }
 }

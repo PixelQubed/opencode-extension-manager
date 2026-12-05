@@ -15,13 +15,13 @@ Discover searches **sources**. Open **Sources…** under Discover to see them, a
 
 Adding a source **only reads a list**:
 
-- It downloads JSON over HTTPS. Plain `http://` is accepted only on this machine's loopback address (`localhost`, `127.0.0.1`, `[::1]`), for a catalogue served locally.
+- Remote sources use HTTPS and public network addresses. A manifest on `localhost`, `127.0.0.1` or `[::1]` can use HTTP or HTTPS only after explicitly enabling **Allow this loopback catalogue on this computer** for that source. Existing local sources need this opt-in when edited.
 - A reply is limited to 1 MiB and 1000 plugins. Catalogue redirects are refused before following them; use the final address directly.
 - It never clones a repository, runs a script or installs anything. Nothing it lists is installed until you choose a plugin and confirm.
-- HTTPS addresses can point at private networks; hostnames are resolved by the runtime without IP-range filtering or DNS pinning. Add only sources you trust and use network isolation when internal services must not be reachable. HTTPS and the redirect policy are not a private-network boundary.
-- Package READMEs are rendered by the host Markdown component and can include remote images; opening one can contact those image hosts. Catalogue text and version claims are untrusted; listing a package does not verify its identity or safety. Review the target before confirming an install.
+- Remote catalogue, npm, Git metadata and repository-status requests resolve their hostname once, reject private, loopback, link-local, reserved and mixed DNS answers, and connect to the validated address. Redirects and proxy use are not supported. An explicit local exception is restricted to the exact loopback host and address; it does not extend to remote catalogues. The policy classifies standard IP ranges; unusual routing or tunnels that make public addresses reach internal services require separate network isolation.
+- Package READMEs are shown as inert text, so untrusted Markdown images and HTML do not cause background requests. Catalogue text and version claims remain untrusted; listing a package does not verify its identity or safety. Review links and installation targets before opening or confirming them.
 - Addresses containing a user name or password are refused. The address is stored and requested as entered, including its query string: do not put tokens or other secrets in it. The manager provides no separate authentication for private repositories or catalogues.
-- The stored list holds only each source's address, name and on/off state, in the manager's plugin storage. Listings are cached with the catalogue cache (`<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`).
+- The stored list holds only each source's address, name, on/off state and explicit loopback permission, in the manager's plugin storage. Listings are cached with the catalogue cache (`<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`).
 
 Removing a source stops Discover listing its plugins. Plugins already installed from it stay installed: a source only lists plugins, it does not own them.
 

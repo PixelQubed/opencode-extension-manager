@@ -232,3 +232,18 @@ export function maxSatisfying(versions: readonly string[], range: string): strin
     .sort(compareVersions)
     .pop() ?? ""
 }
+
+/** Only evaluate the subset whose semantics are supported by the existing range evaluator. */
+export function safeRange(version: string, range: string): boolean | undefined {
+  if (version.includes("-")) return undefined
+  const alternatives = range.trim().split("||")
+  const atom = /^(>=|<=|>|<|=|\^|~)?v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}$/
+  for (const alternative of alternatives) {
+    const normal = alternative.trim().replace(/(>=|<=|>|<|=|\^|~)\s+/g, "$1")
+    const parts = normal.split(/\s+/)
+    if (!parts.length || parts.some((part) => !atom.test(part))) return undefined
+    if (parts.some((part) => /^(?:>(?!=)|<=)/.test(part) && part.replace(/^(?:>=|<=|>|<|=|\^|~)v?/, "").split(".").length < 3)) return undefined
+    if (parts.some((part) => /[xX*]/.test(part) && (/^(?:>=|<=|>|<|\^|~)/.test(part) || !/^(?:=)?v?(?:\d+\.)*(?:[xX*])(?:\.[xX*])*$/i.test(part)))) return undefined
+  }
+  return satisfies(version, range)
+}

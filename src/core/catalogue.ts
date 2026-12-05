@@ -15,7 +15,7 @@ import { fromCatalogue, fromManifest, merge } from "./compat"
 import { type Fetch, SourceError, describe } from "./http"
 import type { NpmClient, Packument } from "./npm"
 import type { OpenDockClient, OpenDockPlugin } from "./opendock"
-import { BUILTIN_SOURCES, type SourceConfig, type SourceListing, matches, mergeListings, readSource } from "./sources"
+import { BUILTIN_SOURCES, type SourceConfig, type SourceListing, matches, mergeListings, readSource, checkSource } from "./sources"
 
 export interface CacheRecord {
   readonly at: number
@@ -42,6 +42,7 @@ export interface CatalogueOptions {
   readonly now?: () => number
   /** Used to read added sources. */
   readonly fetch?: Fetch
+  readonly localFetch?: Fetch
 }
 
 /** What the last read of a source found; kept in memory, so a restart shows cached counts without errors. */
@@ -70,6 +71,7 @@ export class Catalogue {
   private readonly max: number
   private readonly now: () => number
   private readonly fetchImpl: Fetch
+  private readonly localFetch: Fetch
   private readonly reads = new Map<string, LastRead>()
 
   constructor(
@@ -83,6 +85,7 @@ export class Catalogue {
     this.max = options.maxEntries ?? 400
     this.now = options.now ?? Date.now
     this.fetchImpl = options.fetch ?? fetch
+    this.localFetch = options.localFetch ?? this.fetchImpl
   }
 
   private async table(): Promise<Record<string, CacheRecord>> {
@@ -246,6 +249,7 @@ export class Catalogue {
       url: source.url,
       enabled: source.enabled,
       builtin: source.builtin,
+      local: source.local === true,
       count: read?.count,
       skipped: read?.skipped,
       fetchedAt: read?.fetchedAt ?? 0,
@@ -256,13 +260,15 @@ export class Catalogue {
 
   /** The cache key of an added source: by id and address, so editing the address never serves the old listing. */
   private listingKey(source: SourceConfig): string {
-    return `source:${source.id}:${source.url}`
+    return `source:${source.id}:${source.url}:${source.local === true ? "local" : "public"}`
   }
 
   /** Reads an added source (cached); records its count, skipped entries and any failure. */
   async listing(source: SourceConfig, refresh: boolean): Promise<{ listing: SourceListing; at: number; stale: boolean; error: string }> {
     try {
-      const result = await this.cached(this.listingKey(source), this.fresh, refresh, () => readSource(source, this.fetchImpl))
+      const problem = checkSource(source.kind, source.url, source.local)
+      if (problem) throw new SourceError(source.label, "invalid", problem)
+      const result = await this.cached(this.listingKey(source), this.fresh, refresh, () => readSource(source, source.local ? this.localFetch : this.fetchImpl))
       this.reads.set(source.id, { count: result.value.plugins.length, skipped: result.value.skipped, fetchedAt: result.at, stale: result.stale, error: result.error })
       return { listing: result.value, at: result.at, stale: result.stale, error: result.error }
     } catch (error) {

@@ -57,7 +57,7 @@ export const styles = `
   border-top: 0.5px solid var(--v2-border-border-muted, rgba(127, 127, 127, 0.2)); padding-top: 10px;
   overflow-wrap: anywhere;
 }
-.oxm-readme img { max-width: 100%; }
+.oxm-readme-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 
 .oxm-prose { margin: 0; font-size: 12.5px; line-height: 1.5; white-space: pre-line; }
 .oxm-confirm, .oxm-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

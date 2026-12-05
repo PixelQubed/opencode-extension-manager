@@ -33,6 +33,7 @@ export const Manager = Ipc.define({
       output: Schema.Json,
     },
     detail: { input: Schema.Struct({ name: Schema.String, refresh: Schema.Boolean }), output: Schema.Json },
+    intelligence: { input: Schema.Struct({ name: Schema.String, version: Schema.optional(Schema.String), key: Schema.optional(Schema.String), scope: Schema.optional(Schema.String) }), output: Schema.Json },
     install: { input: Schema.Struct({ name: Schema.String, version: Schema.String }), output: Schema.Json },
     remove: { input: Key, output: Schema.Json },
     setVersion: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, version: Schema.String }), output: Schema.Json },
@@ -52,9 +53,9 @@ export const Manager = Ipc.define({
     cancelRestart: { output: Schema.Json },
     /** The sources with the outcome of their last read. */
     sources: { output: Schema.Json },
-    addSource: { input: Schema.Struct({ kind: Schema.Literals(["manifest", "git"]), url: Schema.String, label: Schema.String }), output: Schema.Json },
+    addSource: { input: Schema.Struct({ kind: Schema.Literals(["manifest", "git"]), url: Schema.String, label: Schema.String, local: Schema.optional(Schema.Boolean) }), output: Schema.Json },
     updateSource: {
-      input: Schema.Struct({ id: Schema.String, label: Schema.optional(Schema.String), url: Schema.optional(Schema.String), enabled: Schema.optional(Schema.Boolean) }),
+      input: Schema.Struct({ id: Schema.String, label: Schema.optional(Schema.String), url: Schema.optional(Schema.String), enabled: Schema.optional(Schema.Boolean), local: Schema.optional(Schema.Boolean) }),
       output: Schema.Json,
     },
     removeSource: { input: Schema.Struct({ id: Schema.String }), output: Schema.Json },

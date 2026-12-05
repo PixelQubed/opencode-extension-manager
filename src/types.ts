@@ -110,6 +110,7 @@ export interface SourceStatus {
   readonly url: string
   readonly enabled: boolean
   readonly builtin: boolean
+  readonly local?: boolean
   /** Plugins it listed at the last read; undefined before one. */
   readonly count?: number
   /** Entries it listed that were not valid and were left out. */

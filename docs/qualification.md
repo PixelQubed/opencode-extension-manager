@@ -137,6 +137,21 @@ and service remained running. This is not evidence that every live setting was u
 The catalogue security review does **not** establish a private-network boundary or guarantee that third-party
 metadata and Markdown are safe. Publishing and live deployment were outside this qualification.
 
+## Milestone 3: intelligence and network boundary (2026-12-05)
+
+Candidate based on `c1db7b540dd146d42f9f2c6804131279e6c86c07`, Windows 11, Bun 1.3.14 and OpenCode Desktop/server 2.4.4. A separate test profile used loopback service port 28952 and a fixture on 28951. The first test launch attempted the default port 28894, which was occupied by the live service; configuring the isolated profile's port allowed the test app to start without stopping the live service.
+
+| Check | Result and evidence |
+| --- | --- |
+| Intelligence rules | PASS: focused tests cover host and SDK peer declarations, incompatible and unsupported ranges, declared versus observed versions, duplicate IDs, overlap, ordinary load failures, maintenance age/archive evidence and deterministic alternative ordering. A failed runtime is not automatically called an incompatibility. |
+| Network isolation | PASS: regression tests reject private/reserved IPv4 and IPv6 and mixed DNS answers, check that a validated answer is reused, abort a stalled resolver and verify redirects are not followed. The opt-in is restricted to explicit loopback hosts and their loopback answers. Real public-network smoke checks read npm and OpenDock through the guard. |
+| Isolated Desktop | PASS: the report for `@chenlongapps/opencode-token-usage@0.5.23` showed separate declared compatibility and unobserved runtime, API/dependency and interface evidence, repository/archive status, release date and scored alternatives. No plugin was installed. Without local opt-in the fixture was rejected; with it, two fixture entries loaded. After the rebuilt GUI hot-reloaded, the README appeared as literal text including HTML rather than rendered remote images. |
+| Verification | PASS: `bun run check`: TypeScript, 148 tests, 494 assertions and Vite production build. Compatibility labels were corrected after Desktop exposed an overconfident summary; host and peer ranges are both considered. |
+| Housekeeping | PASS: after checking the isolated server had no active sessions and verifying each process identity, stopped the test Desktop, service and fixture. Removed the empty `Documents/Default Project` created by that Desktop. The live service remained on port 28894. |
+| Live configuration audit | The live `opencode.json` hash changed from `439449b0b856...` to `3ee3d2156659...` at 23:33:26 UTC on 4 December. No immediate pre-change content snapshot was captured. Logs show DCP 3.2.2 loading at 23:33:26.630, followed by `config.updated` events, and `dcp.jsonc` was written at 23:33:27.106; the timing correlates with DCP loading but does not establish the writer or exact diff. An older 22:35 backup differs in the plugin list, but cannot identify what changed at 23:33. The current manager registration remains the packed stable build; the terminal config hash was unchanged. No live config was restored or edited. |
+
+The M2 warning about unfiltered catalogue DNS and automatically rendered README images is superseded by the M3 changes. The address policy classifies standard IP ranges and pins the connection; it is not a substitute for network isolation against unusual public-address routing or tunnels. Public HTTPS redirects and proxies are deliberately unsupported. Existing local manifests require explicit opt-in. Metadata, archive responses, inferred features and alternatives remain untrusted or incomplete, and no Git plugin was installed. Non-Windows Desktop and other host versions have not been qualified.
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a

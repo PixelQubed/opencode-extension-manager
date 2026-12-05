@@ -18,6 +18,8 @@ import { OpenDockClient } from "../core/opendock"
 import { type SourceConfig, addSource, pinGitSpec, removeSource, resolveCommit, updateSource, withBuiltins } from "../core/sources"
 import type { SearchInput, SourceEdited } from "../types"
 import { Manager as ManagerIpc } from "../contract"
+import { Intelligence } from "./intelligence"
+import { guardedFetch } from "./guarded-fetch"
 import { Cli } from "./cli"
 import { configDir } from "./config"
 import { IdleUpdater } from "./idle-update"
@@ -72,7 +74,9 @@ const json = <T>(value: T) => JSON.parse(JSON.stringify(value)) as Schema.Json
 
 export function main(ctx: MainContext): void {
   const registry = typeof ctx.options.registry === "string" && /^https?:\/\//.test(ctx.options.registry) ? ctx.options.registry.replace(/\/+$/, "") : NPM_REGISTRY
-  const catalogue = new Catalogue(new OpenDockClient(), new NpmClient(fetch, registry), fileStore(join(cacheDir(), "catalogue.json")))
+  const publicFetch = guardedFetch()
+  const npm = new NpmClient(publicFetch, registry)
+  const catalogue = new Catalogue(new OpenDockClient(publicFetch), npm, fileStore(join(cacheDir(), "catalogue.json")), { fetch: publicFetch, localFetch: guardedFetch(true) })
   const ids = ctx.storage.store("ids", { schema: Schema.Record(Schema.String, Schema.String), initial: {} })
   const history = ctx.storage.store("optionsHistory", {
     schema: Schema.Record(Schema.String, Schema.Array(Schema.Struct({ at: Schema.Number, options: Schema.Json }))),
@@ -90,6 +94,7 @@ export function main(ctx: MainContext): void {
         enabled: Schema.Boolean,
         builtin: Schema.Boolean,
         addedAt: Schema.Number,
+        local: Schema.optional(Schema.Boolean),
       }),
     ),
     initial: [],
@@ -138,6 +143,7 @@ export function main(ctx: MainContext): void {
       autoUpdate: updater?.status ?? { lastRun: 0, lastResult: "" },
     }),
   })
+  const intelligence = new Intelligence(npm, manager, publicFetch)
   restart = new Restart({
     running: () => runtime.running(),
     changing: () => manager.changing,
@@ -196,6 +202,7 @@ export function main(ctx: MainContext): void {
     checkUpdates: (input) => logged("checkUpdates", async () => json(await manager.checkUpdates(input.refresh))),
     search: (input) => logged("search", async () => json(await catalogue.search(input as SearchInput, ctx.cli.version, sources()))),
     detail: (input) => logged("detail", async () => json(await catalogue.detail(input.name, ctx.cli.version, input.refresh))),
+    intelligence: (input) => logged("intelligence", async () => json(await intelligence.report(input))),
     install: (input) => mutation("install", () => manager.install(input.name, input.version)),
     remove: (input) => mutation("remove", () => manager.remove(input.key, input.spec)),
     setVersion: (input) => mutation("setVersion", () => manager.setVersion(input.key, input.spec, input.version)),
@@ -219,7 +226,7 @@ export function main(ctx: MainContext): void {
         const before = sources().find((source) => source.id === input.id)
         const edit = updateSource(stored.value as readonly SourceConfig[], input.id, input)
         // A new address must never serve the old address's listing.
-        const forget = edit.ok && before && before.url !== edit.source.url ? before : undefined
+        const forget = edit.ok && before && (before.url !== edit.source.url || before.local !== edit.source.local) ? before : undefined
         return json(await editSources("updateSource", edit, forget))
       }),
     removeSource: (input) =>
@@ -235,7 +242,7 @@ export function main(ctx: MainContext): void {
       }),
     pinGit: (input) =>
       logged("pinGit", async () => {
-        const commit = await resolveCommit(input.spec)
+        const commit = await resolveCommit(input.spec, publicFetch)
         return json({ spec: input.spec, commit, pinned: commit ? pinGitSpec(input.spec, commit) : "" })
       }),
     installGit: (input) => mutation("installGit", () => manager.installGit(input.spec)),

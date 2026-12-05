@@ -60,7 +60,9 @@ describe("addresses", () => {
 
   test("refuses unsafe or unusable addresses", () => {
     expect(checkSource("manifest", "https://example.com/c.json")).toBe("")
-    expect(checkSource("manifest", "http://127.0.0.1:8080/c.json")).toBe("")
+    expect(checkSource("manifest", "http://127.0.0.1:8080/c.json")).toMatch(/local catalogue/)
+    expect(checkSource("manifest", "http://127.0.0.1:8080/c.json", true)).toBe("")
+    expect(checkSource("manifest", "https://example.com/c.json", true)).toMatch(/localhost/)
     expect(checkSource("manifest", "http://example.com/c.json")).toMatch(/https/)
     expect(checkSource("manifest", "https://user:secret@example.com/c.json")).toMatch(/password/)
     expect(checkSource("manifest", "file:///c.json")).toMatch(/https/)

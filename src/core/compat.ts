@@ -6,7 +6,7 @@
  * never silently accepted.
  */
 import type { Compatibility, Generation } from "../types"
-import { satisfies } from "./spec"
+import { safeRange } from "./spec"
 
 const V2_SDK = "@opencode/plugin"
 const V1_SDK = "@opencode-ai/plugin"
@@ -43,8 +43,10 @@ export function fromManifest(manifest: Manifest, opencodeVersion: string): Compa
   // against, not a requirement.
   const declared = manifest.peerDependencies?.[V2_SDK]
   const engine = manifest.engines?.opencode
-  const range = engine ?? declared
-  return withVerdict({ generation, desktop, sdkRange: sdkRange(manifest) }, opencodeVersion, range)
+  const base = withVerdict({ generation, desktop, sdkRange: sdkRange(manifest) }, opencodeVersion, undefined)
+  if (base.verdict === "incompatible") return base
+  const excluded = [engine, declared].find((range) => range && opencodeVersion && safeRange(opencodeVersion, range) === false)
+  return excluded ? { ...base, sdkRange: excluded, verdict: "range" } : base
 }
 
 export function fromCatalogue(generation: Generation, desktop: boolean | undefined, opencodeVersion: string): Compatibility {
@@ -64,7 +66,7 @@ function withVerdict(
 ): Compatibility {
   if (base.generation === "v1") return { ...base, verdict: "incompatible" }
   if (base.generation === "unknown") return { ...base, verdict: "unknown" }
-  if (range && opencodeVersion && satisfies(opencodeVersion, range) === false) return { ...base, verdict: "range" }
+  if (range && opencodeVersion && safeRange(opencodeVersion, range) === false) return { ...base, verdict: "range" }
   return { ...base, verdict: "compatible" }
 }
 
