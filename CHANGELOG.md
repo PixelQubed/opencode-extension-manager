@@ -3,7 +3,25 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.2.0-rc.1 (release candidate, unpublished)
+## 0.2.0-rc.2 (release candidate, unpublished)
+
+Packaging and release-process changes only; the interface and behaviour are those of 0.2.0-rc.1.
+
+### Changed
+
+- Built and tested against `@opencode/plugin` 2.4.5 (was 2.4.4). The peer range stays `^2.4.4`, so 2.4.4 hosts
+  remain supported. The type surface the manager uses is unchanged and the GUI bundle differs only in its version.
+- Publishing runs in GitHub Actions with npm trusted publishing (OIDC). A qualify job installs with `npm ci`,
+  checks, builds, packs and verifies the tarball on Linux without publishing rights; a separate, opt-in publish job
+  publishes that exact tarball.
+
+### Fixed
+
+- The manifest no longer lists the package as a dependency of itself (added after 0.2.0-rc.1 and never published),
+  and an obsolete install-script approval for
+  it is gone.
+
+## 0.2.0-rc.1 (release candidate, published 5 December 2026 under `next`)
 
 First public candidate. Renamed to `@pixelqubed/opencode-extension-manager`, because the unscoped name belongs to
 another package; the runtime id stays `extension-manager`.
