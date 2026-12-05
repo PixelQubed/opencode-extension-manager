@@ -374,7 +374,8 @@ export class Manager {
     })
   }
 
-  remove(key: string, spec: string): Promise<Mutation> {
+  /** `self` is set only after the owner confirmed removing the manager itself, with its recovery shown. */
+  remove(key: string, spec: string, self = false): Promise<Mutation> {
     return this.exclusive(async () => {
       const dir = this.dirOf(key)
       const set = await readConfig(dir)
@@ -383,7 +384,7 @@ export class Manager {
       const parsed = parseSpec(entry.spec)
       const scope = this.scopeOf(entry.file)
       const before = await this.snapshot(scope)
-      if (this.build(before).entries.find((candidate) => candidate.key === key)?.self) {
+      if (!self && this.build(before).entries.find((candidate) => candidate.key === key)?.self) {
         return this.result(false, "The extension manager does not remove itself. Remove it with `opencode plugin remove` or by editing the config.", { command: "skipped", config: "unchanged", runtime: "skipped" })
       }
       const wasLoaded = Boolean(this.runtimeOf(before, entry.spec, entry.file))
@@ -525,10 +526,11 @@ export class Manager {
     })
   }
 
-  setEnabled(id: string, enabled: boolean): Promise<Mutation> {
+  /** `self` is set only after the owner confirmed disabling the manager itself, with its recovery shown. */
+  setEnabled(id: string, enabled: boolean, self = false): Promise<Mutation> {
     return this.exclusive(async () => {
       if (!id) return this.result(false, "The plugin's id is not known yet: it has to load once before it can be disabled here.", { command: "skipped", config: "unchanged", runtime: "skipped" })
-      if (id === SELF_ID) return this.result(false, "The extension manager does not disable itself.", { command: "skipped", config: "unchanged", runtime: "skipped" })
+      if (id === SELF_ID && !self) return this.result(false, "The extension manager does not disable itself.", { command: "skipped", config: "unchanged", runtime: "skipped" })
       // Record which entry carries this id while it is still loaded: once disabled, the server no longer reports it.
       this.build(await this.snapshot())
       const outcome = await editConfig((set) => {

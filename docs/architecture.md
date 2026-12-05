@@ -79,6 +79,34 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     a restart when a newer copy is installed than the one loaded.
 15. **Scope.** The global config is always shown; a project the server knows can be added. Project entries are
     edited in the project's own `opencode.json(c)`; install and enable/disable write the global config only.
+16. **An own Settings page in the native style, not a native tab.** The 2.4.x `SettingsPage` registry accepts a
+    page of its own, or an entry in `general` or `servers`; it has no place in Settings › Extensions › Plugins, and
+    the host offers no supported way to add to that tab. Patching the host or its DOM was ruled out, so the owner
+    chose a page of its own ("Plugin manager") that follows the Extensions page: pill tabs, a section heading with
+    its actions on the right, bordered cards of rows, theme tokens only. The MCPs and Skills tabs are untouched.
+17. **Plugin icons only where the package declares one.** The main process reads `opencode.icon` (or `icon`) from
+    the exact version's manifest, fetches that file from jsDelivr's npm mirror through the guarded fetch, accepts
+    PNG, JPEG, GIF or WebP by its own bytes up to 256 KiB (never SVG), caches it by package and version, and hands
+    the window a `data:` URL. Everything else shows its category's glyph. Icons can be switched off.
+18. **READMEs are parsed, not injected.** `src/core/markdown.ts` reads a README into plain values that
+    `src/gui/markdown.tsx` renders as ordinary elements: headings, lists, tables, quotes and code (through the
+    host's code block). Raw HTML is reduced to text, images become placeholders and are never loaded, and a link
+    opens only on click, in the system browser, and only to an `http(s)` address or a path inside the package's own
+    GitHub or GitLab repository.
+19. **The manager's own options are declared and live.** `package.json` `opencode.options` declares `registry`,
+    `catalogueHours`, `icons` and `idleUpdates` with defaults and descriptions, so the generic options editor shows
+    them as a form. Main re-reads them whenever the config changes and applies them without a restart; a value
+    outside the schema falls back to its default.
+20. **The options editor is generated from the schema.** Booleans, enums, numbers with their limits, strings
+    (secrets masked), lists of scalars and nested objects get controls, each with its description, default,
+    reset and inline validation. Anything else stays in the JSON editor under Advanced, which always shows the
+    whole value; nothing undeclared is invented.
+21. **The manager can be turned off or removed, with the way back stated first.** Three choices, each confirmed:
+    the host's own Desktop switch (the manager opens Settings › Extensions; it cannot flip the switch itself), a
+    `-extension-manager` rule (hides it everywhere, including the host's Plugins list; recovery is deleting that
+    line), and uninstall (recovery is `opencode plugin add <spec>`, or for a local directory, which that command
+    refuses, adding the line back to the config). The manager refuses all of these unless the window passes the
+    explicit `self` confirmation.
 
 ## IPC naming constraint
 

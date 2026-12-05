@@ -23,6 +23,8 @@ import { guardedFetch } from "./guarded-fetch"
 import { Cli } from "./cli"
 import { configDir } from "./config"
 import { IdleUpdater } from "./idle-update"
+import { Icons } from "./icons"
+import { type SelfSettings, readSelfSettings } from "./self-settings"
 import { Manager } from "./manager"
 import { Restart, relaunchElectron } from "./restart"
 import { Runtime } from "./runtime"
@@ -73,10 +75,13 @@ export function sameServer(statusOutput: string, endpoint: string | undefined): 
 const json = <T>(value: T) => JSON.parse(JSON.stringify(value)) as Schema.Json
 
 export function main(ctx: MainContext): void {
-  const registry = typeof ctx.options.registry === "string" && /^https?:\/\//.test(ctx.options.registry) ? ctx.options.registry.replace(/\/+$/, "") : NPM_REGISTRY
+  // The manager's own options (declared in its package.json): read at start, then again whenever its entry changes.
+  let settings: SelfSettings = readSelfSettings(ctx.options)
   const publicFetch = guardedFetch()
-  const npm = new NpmClient(publicFetch, registry)
+  const npm = new NpmClient(publicFetch, settings.registry || NPM_REGISTRY)
   const catalogue = new Catalogue(new OpenDockClient(publicFetch), npm, fileStore(join(cacheDir(), "catalogue.json")), { fetch: publicFetch, localFetch: guardedFetch(true) })
+  catalogue.setFreshHours(settings.catalogueHours)
+  const icons = new Icons({ dir: join(cacheDir(), "icons"), fetch: publicFetch, declared: (name, version) => npm.declaredIcon(name, version), enabled: () => settings.icons })
   const ids = ctx.storage.store("ids", { schema: Schema.Record(Schema.String, Schema.String), initial: {} })
   const history = ctx.storage.store("optionsHistory", {
     schema: Schema.Record(Schema.String, Schema.Array(Schema.Struct({ at: Schema.Number, options: Schema.Json }))),
@@ -117,7 +122,29 @@ export function main(ctx: MainContext): void {
   // Windows learn about changes through one debounced event.
   let provider: { emit(name: "changed", data: { at: number }): void } | undefined
   let pendingEmit: ReturnType<typeof setTimeout> | undefined
+  let selfTimer: ReturnType<typeof setTimeout> | undefined
+  /** Applies the manager's own options after its entry may have changed; each takes effect at once. */
+  const reloadSelf = () => {
+    if (selfTimer) return
+    selfTimer = setTimeout(async () => {
+      selfTimer = undefined
+      try {
+        const state = await manager.state("")
+        const self = state.entries.find((entry) => entry.self && !entry.scope)
+        const info = self ? await manager.optionsInfo(self.key, self.spec) : undefined
+        const next = readSelfSettings((info?.options ?? {}) as Record<string, unknown>)
+        if (JSON.stringify(next) === JSON.stringify(settings)) return
+        settings = next
+        npm.setRegistry(settings.registry || NPM_REGISTRY)
+        catalogue.setFreshHours(settings.catalogueHours)
+        log("info", "extension manager settings applied", { ...settings })
+      } catch {
+        // Unreadable now: the settings in force stay until the next change.
+      }
+    }, 1000)
+  }
   const changed = () => {
+    reloadSelf()
     if (pendingEmit) return
     pendingEmit = setTimeout(() => {
       pendingEmit = undefined
@@ -160,7 +187,7 @@ export function main(ctx: MainContext): void {
     changed,
     log,
   })
-  updater = new IdleUpdater({ manager, running: () => runtime.running(), changed, log })
+  updater = new IdleUpdater({ manager, running: () => runtime.running(), changed, log, enabled: () => settings.idleUpdates })
   updater.start()
 
   const stop = new AbortController()
@@ -204,11 +231,11 @@ export function main(ctx: MainContext): void {
     detail: (input) => logged("detail", async () => json(await catalogue.detail(input.name, ctx.cli.version, input.refresh))),
     intelligence: (input) => logged("intelligence", async () => json(await intelligence.report(input))),
     install: (input) => mutation("install", () => manager.install(input.name, input.version)),
-    remove: (input) => mutation("remove", () => manager.remove(input.key, input.spec)),
+    remove: (input) => mutation("remove", () => manager.remove(input.key, input.spec, input.self === true)),
     setVersion: (input) => mutation("setVersion", () => manager.setVersion(input.key, input.spec, input.version)),
     revert: (input) => mutation("revert", () => manager.revert(input.key, input.spec, input.previous)),
     update: (input) => mutation("update", () => manager.update(input.key, input.spec, input.version)),
-    setEnabled: (input) => mutation("setEnabled", () => manager.setEnabled(input.id, input.enabled)),
+    setEnabled: (input) => mutation("setEnabled", () => manager.setEnabled(input.id, input.enabled, input.self === true)),
     clearCache: () => logged("clearCache", async () => (await catalogue.clear(), true)),
     setPolicy: (input) => mutation("setPolicy", () => manager.setPolicy(input.key, input.spec, input.policy)),
     previewPolicy: (input) => logged("previewPolicy", async () => json(await manager.previewPolicy(input.key, input.spec, input.policy))),
@@ -246,5 +273,6 @@ export function main(ctx: MainContext): void {
         return json({ spec: input.spec, commit, pinned: commit ? pinGitSpec(input.spec, commit) : "" })
       }),
     installGit: (input) => mutation("installGit", () => manager.installGit(input.spec)),
+    icon: (input) => logged("icon", async () => (await icons.get(input.name, input.version)) || null),
   })
 }

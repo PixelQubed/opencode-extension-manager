@@ -4,18 +4,26 @@ import { filterInstalled, preferredSource } from "../src/gui/filters"
 const entries = [
   { name: "Zulu Search", spec: "zulu@1.2", id: "finder", configured: "1.2", runtimeVersion: "1.1", status: "active" },
   { name: "Alpha", spec: "alpha", id: "alpha", configured: "", runtimeVersion: "", status: "failed" },
+  { name: "Beta", spec: "beta", id: "beta", configured: "", runtimeVersion: "", status: "loading" },
+  { name: "Gamma", spec: "gamma", id: "gamma", configured: "", runtimeVersion: "", status: "missing" },
 ] as const
 
 test("installed filters combine words, identifiers, versions and runtime status", () => {
-  const match = (query: string, status: "all" | "active" | "failed" | "updates") =>
-    filterInstalled(entries, query, status, "configured", "en", e => e.id === "finder").map(e => e.id)
+  const match = (query: string, status: "all" | "active" | "disabled" | "failed") =>
+    filterInstalled(entries, query, status, "configured", "en").map(e => e.id)
   expect(match("  FINDER  1.1 ", "active")).toEqual(["finder"])
   expect(match("zulu", "failed")).toEqual([])
-  expect(match("", "updates")).toEqual(["finder"])
+  expect(match("", "failed")).toEqual(["alpha"])
+})
+
+test("passing states are listed under All only, never as failures", () => {
+  expect(filterInstalled(entries, "", "all", "configured", "en").map(e => e.id)).toEqual(["finder", "alpha", "beta", "gamma"])
+  for (const status of ["active", "disabled", "failed"] as const)
+    expect(filterInstalled(entries, "", status, "configured", "en").some(e => e.id === "beta" || e.id === "gamma")).toBe(false)
 })
 
 test("alphabetical browsing preserves the configured order", () => {
-  expect(filterInstalled(entries, "", "all", "name", "en", () => false)[0]?.id).toBe("alpha")
+  expect(filterInstalled(entries, "", "all", "name", "en")[0]?.id).toBe("alpha")
   expect(entries[0].id).toBe("finder")
 })
 

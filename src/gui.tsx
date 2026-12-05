@@ -20,7 +20,7 @@ export default Plugin.define({
     ctx.add(SettingsPage, (): SettingsPage => ({
       id: PAGE,
       title: ctx.t("title"),
-      icon: "extensions",
+      icon: "puzzle",
       entries: [
         { id: "installed", title: ctx.t("installed.entry"), keywords: "plugin extension installed update enable disable remove version" },
         { id: "discover", title: ctx.t("search.entry"), keywords: "plugin extension marketplace catalogue opendock npm install" },

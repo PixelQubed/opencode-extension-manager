@@ -1,7 +1,17 @@
-import { For, Show } from "solid-js"
+/**
+ * Shared browsing parts: saved preferences, segmented controls, plugin icons, tags and state messages.
+ *
+ * Visual language follows Settings › Extensions: pill tabs, a section heading with its actions on the right, and
+ * one bordered card holding the rows. Colours come from the host's theme tokens only.
+ */
+import { For, Show, createResource } from "solid-js"
 import { Store, type Context, type UiIconProps } from "@opencode/plugin/gui"
 import { Schema } from "effect"
 import type { CatalogueItem } from "../types"
+import type { Model } from "./model"
+
+export const STATUS_FILTERS = ["all", "active", "disabled", "failed"] as const
+export type StatusFilter = (typeof STATUS_FILTERS)[number]
 
 const schema = Schema.Struct({
   section: Schema.Literals(["installed", "discover"]),
@@ -10,7 +20,8 @@ const schema = Schema.Struct({
   generation: Schema.Literals(["v2", "desktop", "any"]),
   category: Schema.String,
   sort: Schema.Literals(["score", "downloads", "stars", "trending", "updated"]),
-  status: Schema.Literals(["all", "active", "failed", "loading", "disabled", "missing", "unknown", "updates"]),
+  // A string, so a value saved by an earlier version (`loading`, `updates`…) still decodes; see statusFilter().
+  status: Schema.String,
   installedSort: Schema.Literals(["configured", "name"]),
 })
 export const browseStore = Store.global(schema, {
@@ -23,59 +34,191 @@ export type BrowsePrefs = {
   update(mutate: (draft: { -readonly [K in keyof Preferences]: Preferences[K] }) => undefined): void
 }
 
-export function Choices<T extends string>(props: {
-  ctx: Context; label: string; value: T; items: readonly { value: T; label: string; icon?: UiIconProps["name"] }[]; change: (value: T) => void
+/** The saved status filter, with anything no longer offered read as All. */
+export const statusFilter = (saved: string): StatusFilter => ((STATUS_FILTERS as readonly string[]).includes(saved) ? (saved as StatusFilter) : "all")
+
+/** A row of pill buttons, as the native Extensions tabs; arrow keys move between them. */
+export function Segmented<T extends string>(props: {
+  ctx: Context
+  label: string
+  value: T
+  items: readonly { value: T; label: string; icon?: UiIconProps["name"]; glyph?: import("solid-js").JSX.Element; count?: number; iconOnly?: boolean }[]
+  change: (value: T) => void
+  role?: "tablist" | "group"
 }) {
-  return <div class="oxm-choices" role="group" aria-label={props.label}
-    onKeyDown={event => {
-      const buttons = Array.from(event.currentTarget.querySelectorAll("button"))
-      const index = buttons.indexOf(event.target as HTMLButtonElement)
-      if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
-      event.preventDefault()
-      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 :
-        (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length
-      const target = buttons[next]
-      target?.focus()
-      target?.click()
-    }}>
-    <For each={props.items}>{item =>
-      <button type="button" aria-pressed={item.value === props.value} onClick={() => props.change(item.value)}>
-        <Show when={item.icon}>{icon => <span aria-hidden="true"><props.ctx.ui.Icon name={icon()} size="small" /></span>}</Show>
-        {item.label}
-      </button>}
-    </For>
-  </div>
+  const Icon = props.ctx.ui.Icon
+  return (
+    <div
+      class="oxm-segmented"
+      role={props.role ?? "group"}
+      aria-label={props.label}
+      onKeyDown={(event) => {
+        const buttons = Array.from(event.currentTarget.querySelectorAll("button"))
+        const index = buttons.indexOf(event.target as HTMLButtonElement)
+        if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
+        event.preventDefault()
+        const next =
+          event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length
+        const root = event.currentTarget
+        buttons[next]?.click()
+        // The change can render the buttons again; keep the focus on the chosen one.
+        requestAnimationFrame(() => root.querySelectorAll("button")[next]?.focus())
+      }}
+    >
+      <For each={props.items}>
+        {(item) => (
+          <button
+            type="button"
+            role={props.role === "tablist" ? "tab" : undefined}
+            aria-selected={props.role === "tablist" ? item.value === props.value : undefined}
+            aria-pressed={props.role === "tablist" ? undefined : item.value === props.value}
+            aria-label={item.iconOnly ? item.label : undefined}
+            title={item.iconOnly ? item.label : undefined}
+            tabIndex={item.value === props.value ? 0 : -1}
+            onClick={() => props.change(item.value)}
+          >
+            <Show when={item.icon}>{(icon) => <Icon name={icon()} size="small" />}</Show>
+            {item.glyph}
+            <Show when={!item.iconOnly}>{item.label}</Show>
+            <Show when={item.count !== undefined}>
+              <span class="oxm-count">{item.count}</span>
+            </Show>
+          </button>
+        )}
+      </For>
+    </div>
+  )
 }
 
-// Only bundled host glyphs are rendered. Package metadata never supplies an image URL.
-export function PluginIcon(props: { ctx: Context; name: string }) {
-  const icon = (): UiIconProps["name"] => {
-    const words = props.name.toLowerCase().split(/[^a-z0-9]+/)
-    if (words.some(word => ["token", "quota", "usage"].includes(word))) return "window-analytics"
-    if (words.some(word => ["search", "finder"].includes(word))) return "magnifying-glass"
-    if (words.some(word => ["git", "github", "gitlab"].includes(word))) return "branch"
-    if (words.includes("terminal") || words.includes("shell")) return "terminal"
-    if (words.includes("theme")) return "photo"
-    if (words.some(word => ["context", "memory", "memsearch", "dcp", "supermemory", "context7"].includes(word))) return "brain"
-    if (words.some(word => ["agent", "agents", "session", "sessions"].includes(word))) return "sessions-stack"
-    if (words.some(word => ["plannotator", "review", "plan"].includes(word))) return "file-document"
-    return "puzzle"
-  }
-  return <span class="oxm-plugin-icon" aria-hidden="true"><props.ctx.ui.Icon name={icon()} size="large" /></span>
+/** Four tiles: the grid layout. The host's icon set has no plain grid glyph, so it is drawn here. */
+export function GridGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </svg>
+  )
+}
+
+/** The earlier name, kept for the report dialog. */
+export const Choices = Segmented
+
+/** A section heading with its actions on the right, as "Available to all projects" on the native page. */
+export function SectionHead(props: { title: string; detail?: string; children?: import("solid-js").JSX.Element }) {
+  return (
+    <div class="oxm-section-head">
+      <div class="oxm-section-title">
+        <h3>{props.title}</h3>
+        <Show when={props.detail}>
+          <span class="oxm-muted">{props.detail}</span>
+        </Show>
+      </div>
+      <Show when={props.children}>
+        <div class="oxm-section-actions">{props.children}</div>
+      </Show>
+    </div>
+  )
+}
+
+const CATEGORY_ICONS: Record<string, UiIconProps["name"]> = {
+  auth: "lock",
+  memory: "brain",
+  mcp: "mcp",
+  git: "branch",
+  agents: "sessions-stack",
+  tools: "console",
+  lsp: "code",
+  observability: "window-analytics",
+  providers: "providers",
+  notify: "notifications",
+  ui: "appearance",
+  infra: "server",
+  testing: "checklist",
+}
+
+/** One of the host's avatar colours per category, so a category keeps its colour across views and themes. */
+const CATEGORY_TONES: Record<string, string> = {
+  auth: "orange",
+  memory: "purple",
+  mcp: "cyan",
+  git: "red",
+  agents: "blue",
+  tools: "gray",
+  lsp: "cyan",
+  observability: "green",
+  providers: "yellow",
+  notify: "pink",
+  ui: "pink",
+  infra: "gray",
+  testing: "green",
+}
+
+/** The category id of an item: OpenDock's own id, or the label of an added source matched to one. */
+export function categoryOf(item: Pick<CatalogueItem, "category" | "categoryLabel">): string {
+  if (item.category && CATEGORY_ICONS[item.category]) return item.category
+  const label = item.categoryLabel.toLowerCase()
+  const found = Object.keys(CATEGORY_ICONS).find((id) => label.includes(id))
+  return found ?? ""
+}
+
+export const categoryTone = (item: Pick<CatalogueItem, "category" | "categoryLabel">) => CATEGORY_TONES[categoryOf(item)] ?? "gray"
+
+/** A glyph for a plugin without its own icon: its category's, else a guess from its name, else a puzzle piece. */
+export function fallbackIcon(name: string, category = ""): UiIconProps["name"] {
+  if (CATEGORY_ICONS[category]) return CATEGORY_ICONS[category]
+  const words = name.toLowerCase().split(/[^a-z0-9]+/)
+  if (words.some((word) => ["token", "quota", "usage", "cost", "metrics"].includes(word))) return "window-analytics"
+  if (words.some((word) => ["auth", "oauth", "login"].includes(word))) return "lock"
+  if (words.some((word) => ["git", "github", "gitlab"].includes(word))) return "branch"
+  if (words.some((word) => ["terminal", "shell"].includes(word))) return "terminal"
+  if (words.some((word) => ["theme", "themes", "ui"].includes(word))) return "appearance"
+  if (words.some((word) => ["memory", "context", "context7", "dcp"].includes(word))) return "brain"
+  if (words.some((word) => ["agent", "agents", "session", "sessions"].includes(word))) return "sessions-stack"
+  if (words.some((word) => ["mcp"].includes(word))) return "mcp"
+  return "puzzle"
+}
+
+/**
+ * A plugin's icon tile. The image, when the package declares one, comes from the main process as a validated
+ * `data:` URL; this window never requests an image address itself.
+ */
+export function PluginIcon(props: { ctx: Context; model: Model; name: string; version?: string; category?: string; size?: "small" | "large" }) {
+  const [image] = createResource(
+    () => (props.name && !props.name.includes(":") ? { name: props.name, version: props.version ?? "" } : undefined),
+    (key) => props.model.icon(key.name, key.version),
+  )
+  return (
+    <span class="oxm-icon" data-size={props.size ?? "small"} data-tone={CATEGORY_TONES[props.category ?? ""] ?? "gray"} aria-hidden="true">
+      <Show when={image()} fallback={<props.ctx.ui.Icon name={fallbackIcon(props.name, props.category)} size={props.size === "large" ? "large" : "normal"} />}>
+        {(src) => <img src={src()} alt="" draggable={false} />}
+      </Show>
+    </span>
+  )
+}
+
+/** A short coloured tag; `title` carries the evidence behind it. */
+export function Tag(props: { tone?: string; title?: string; children: import("solid-js").JSX.Element }) {
+  return (
+    <span class="oxm-tag" data-tone={props.tone ?? "neutral"} title={props.title}>
+      {props.children}
+    </span>
+  )
 }
 
 export function StateMessage(props: { ctx: Context; text: string; busy?: boolean; error?: boolean; action?: string; run?: () => void }) {
-  return <div class="oxm-empty" role={props.error ? "alert" : "status"} data-tone={props.error ? "danger" : undefined}>
-    <Show when={props.busy}><props.ctx.ui.Loader size="small" /></Show>
-    {props.text}
-    <Show when={props.run}><props.ctx.ui.Button size="small" variant="ghost" onClick={() => props.run?.()}>{props.action}</props.ctx.ui.Button></Show>
-  </div>
-}
-
-export function categoryTone(item: CatalogueItem) {
-  const category = [item.category, item.categoryLabel].join(" ").toLowerCase()
-  if (/tool|develop|code|workflow|integration/.test(category)) return "tools"
-  if (/design|appearance|theme|interface/.test(category)) return "appearance"
-  if (/memory|context|model|agent/.test(category)) return "intelligence"
-  return "other"
+  return (
+    <div class="oxm-empty" role={props.error ? "alert" : "status"} data-tone={props.error ? "danger" : undefined}>
+      <Show when={props.busy}>
+        <props.ctx.ui.Loader size="small" />
+      </Show>
+      <span>{props.text}</span>
+      <Show when={props.run}>
+        <props.ctx.ui.Button size="small" variant="ghost" onClick={() => props.run?.()}>
+          {props.action}
+        </props.ctx.ui.Button>
+      </Show>
+    </div>
+  )
 }
