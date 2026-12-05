@@ -10,12 +10,14 @@
  * wrapper package.json that depends on the tarball, so `npm install` brings the peers (@opencode/plugin, effect)
  * beside it, as OpenCode's own npm installs do. An existing folder is never overwritten. Install scripts are not run.
  */
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { basename, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { npm } from "./npm.mjs"
+
 
 const [tarballArg, dirArg] = process.argv.slice(2)
 if (!tarballArg) throw new Error("usage: node scripts/install-local.mjs <tarball> [installs-dir]")
@@ -27,6 +29,8 @@ const installs = resolve(
 )
 
 const bytes = readFileSync(tarball)
+// The package's own name, read from the tarball, so older and renamed builds install under the name they carry.
+const PACKAGE = JSON.parse(execFileSync("tar", ["-xOzf", basename(tarball), "package/package.json"], { cwd: dirname(tarball), encoding: "utf8" })).name
 const sha256 = createHash("sha256").update(bytes).digest("hex")
 const version = /-(\d+\.\d+\.\d+(?:-[\w.]+)?)\.tgz$/.exec(basename(tarball))?.[1]
 if (!version) throw new Error(`cannot read a version from ${basename(tarball)}`)
@@ -35,10 +39,10 @@ if (existsSync(target)) throw new Error(`${target} already exists; remove it fir
 
 mkdirSync(target, { recursive: true })
 copyFileSync(tarball, join(target, basename(tarball)))
-writeFileSync(join(target, "package.json"), JSON.stringify({ private: true, dependencies: { "opencode-extension-manager": `file:./${basename(tarball)}` } }, null, 2) + "\n")
+writeFileSync(join(target, "package.json"), JSON.stringify({ private: true, dependencies: { [PACKAGE]: `file:./${basename(tarball)}` } }, null, 2) + "\n")
 npm(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--omit=dev"], { cwd: target, stdio: "inherit" })
 
-const plugin = join(target, "node_modules", "opencode-extension-manager")
+const plugin = join(target, "node_modules", ...PACKAGE.split("/"))
 const installed = JSON.parse(readFileSync(join(plugin, "package.json"), "utf8"))
 writeFileSync(join(target, "install.json"), JSON.stringify({ version: installed.version, sha256, tarball: basename(tarball), installedAt: new Date().toISOString() }, null, 2) + "\n")
 console.log(JSON.stringify({ folder: target, plugin, spec: pathToFileURL(plugin).href, version: installed.version, sha256 }))

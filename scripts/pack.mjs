@@ -36,7 +36,7 @@ try {
   copyFileSync(join(work, packed.filename), target)
   const sha256 = createHash("sha256").update(readFileSync(target)).digest("hex")
   writeFileSync(`${target}.sha256`, `${sha256}  ${packed.filename}\n`)
-  writeFileSync(join(out, `${manifest.name}-${manifest.version}.json`), JSON.stringify({ name: manifest.name, version: manifest.version, commit, sha256, files: packed.files.map((file) => file.path) }, null, 2) + "\n")
+  writeFileSync(join(out, packed.filename.replace(/\.tgz$/, ".json")), JSON.stringify({ name: manifest.name, version: manifest.version, commit, sha256, files: packed.files.map((file) => file.path) }, null, 2) + "\n")
   console.log(JSON.stringify({ tarball: target, version: manifest.version, commit, sha256, files: packed.files.length }))
 } finally {
   rmSync(work, { recursive: true, force: true })

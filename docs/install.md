@@ -1,0 +1,91 @@
+# Installation, upgrade, rollback and removal
+
+The package is `@pixelqubed/opencode-extension-manager`. It needs OpenCode V2 Desktop 2.4.4 or later (qualified on
+2.4.5, Windows). The runtime id is always `extension-manager`, whichever route installed it.
+
+Every route ends with one entry in the `plugins` list of the global `opencode.json`, in `$OPENCODE_CONFIG_DIR` when
+that is set, otherwise `%USERPROFILE%\.config\opencode` (or `$XDG_CONFIG_HOME/opencode`). Restart OpenCode Desktop
+after any change to that entry. The background server reloads plugins by itself; the Desktop part loads on restart.
+
+## Install
+
+### A. From npm
+
+```powershell
+opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
+```
+
+The CLI installs the package and writes the pinned entry. Always name the exact version: a release candidate is a
+pre-release, and `latest` does not select it.
+
+### B. From a release tarball (standalone, no npm registry access needed for the manager itself)
+
+Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.sha256` beside it.
+
+1. Check the hash. The two values must match:
+
+   ```powershell
+   (Get-FileHash .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz -Algorithm SHA256).Hash.ToLower()
+   ```
+
+   ```powershell
+   Get-Content .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz.sha256
+   ```
+
+2. Install it into a folder of its own. With the source checked out, one command does this and never overwrites an
+   existing folder:
+
+   ```powershell
+   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz
+   ```
+
+   Without the source, do the same by hand: create a folder such as
+   `%LOCALAPPDATA%\opencode-extension-manager\0.2.0-rc.1`, copy the tarball into it, add a `package.json` containing
+   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz" } }`,
+   and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This brings the peers
+   (`@opencode/plugin`, `effect`) beside the plugin, as OpenCode's own installs do. No install scripts run.
+
+3. Add the folder's plugin directory to `plugins`, as a `file:` URL, for example
+   `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/0.2.0-rc.1/node_modules/@pixelqubed/opencode-extension-manager"`.
+   The script prints this URL. Restart Desktop.
+
+### C. From a checkout
+
+Add the repository folder (`"file:///C:/path/to/opencode-extension-manager"`) to `plugins` and restart Desktop. The GUI
+bundle is tracked in Git, so no build is needed.
+
+## Check that it works
+
+**Settings → Plugin manager** opens, and the manager's own row reads **Active** with the **This manager** tag. The
+server lists the id `extension-manager` as active.
+
+## Upgrade
+
+- **npm.** Run `opencode plugin add @pixelqubed/opencode-extension-manager@<new version>` after removing the old
+  entry, or edit the version in the entry, then restart Desktop.
+- **Standalone.** Install the new tarball into a new folder (step B), replace the one `plugins` line with the new
+  URL, and restart Desktop. Keep the old folder until you are satisfied: it is the rollback.
+- **From 0.1.0.** Version 0.1.0 was unscoped (`opencode-extension-manager`, never published to npm). Replace its
+  `plugins` line with the 0.2.0-rc.1 entry. Settings kept by Desktop (view, filters, sources, history and the
+  "Update when idle" switches) carry over, because the runtime id is unchanged.
+
+## Roll back
+
+Put the previous `plugins` line back (the previous version, or the previous folder's URL) and restart Desktop.
+Desktop settings written by a newer version are read by the older one; anything it does not know falls back to
+its default. Rollback from 0.2.0-rc.1 to 0.1.0 was qualified; see [qualification](qualification.md).
+
+## Remove
+
+- **In the app.** On the manager's own row, **⋯ → Turn off or remove…** offers hiding the page, turning the plugin
+  off, or uninstalling. Each choice states the way back before it runs.
+- **By hand.** Delete the manager's line from `plugins` and restart Desktop.
+
+Removing the entry does not delete:
+
+- a standalone folder (delete `%LOCALAPPDATA%\opencode-extension-manager\<folder>` yourself);
+- the catalogue, icon and schema cache in `<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager`;
+- the manager's Desktop storage (view, sources, history), which Desktop keeps per plugin id and which a reinstall
+  picks up again.
+
+Settings files the manager edited for other plugins (for example DCP's `dcp.jsonc`) belong to those plugins and stay.

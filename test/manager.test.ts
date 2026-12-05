@@ -228,10 +228,10 @@ describe("remove", () => {
   })
 
   test("the manager does not remove itself", async () => {
-    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-extension-manager@0.1.0"] }))
-    const result = await manager.remove(await keyOf("opencode-extension-manager@0.1.0"), "opencode-extension-manager@0.1.0")
+    await writeFile(configPath(), JSON.stringify({ plugins: ["@pixelqubed/opencode-extension-manager@0.2.0-rc.1"] }))
+    const result = await manager.remove(await keyOf("@pixelqubed/opencode-extension-manager@0.2.0-rc.1"), "@pixelqubed/opencode-extension-manager@0.2.0-rc.1")
     expect(result.ok).toBe(false)
-    expect(await plugins()).toEqual(["opencode-extension-manager@0.1.0"])
+    expect(await plugins()).toEqual(["@pixelqubed/opencode-extension-manager@0.2.0-rc.1"])
   })
 })
 
@@ -383,6 +383,10 @@ describe("options", () => {
     expect(JSON.stringify(history)).not.toContain("sk-secret")
     expect(Object.values(history)[0]?.[0]?.options).toEqual({ apiKey: "«hidden»", level: 1 })
     expect(await manager.revealOptions(key, "opencode-a@1.0.0")).toEqual({ apiKey: "sk-secret", level: 2 })
+    // Rolling back puts the earlier masked value in the editor; the save restores the real secret, never the mask.
+    const rolledBack = await manager.setOptions(key, "opencode-a@1.0.0", Object.values(history)[0]![0]!.options as never, { apiKey: "«hidden»", level: 2 })
+    expect(rolledBack.ok).toBe(true)
+    expect(await plugins()).toEqual([{ package: "opencode-a@1.0.0", options: { apiKey: "sk-secret", level: 1 } }])
   })
 
   test("a moved secret, a stale editor and an invalid value are refused", async () => {
@@ -539,6 +543,18 @@ describe("plugin settings files", () => {
     expect(Object.keys(history)).toEqual([expect.stringContaining("#main@")])
     connectedAt = Date.now() + 1
     expect((await manager.state()).entries[0]!.restartReason).toBe("")
+  })
+
+  test("restoring an earlier value from the history keeps the actual secret in the file", async () => {
+    const key = await setup()
+    const base = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!.value
+    expect((await manager.setSettings(key, pluginDir, "main", "", { debug: true, token: "«hidden»", legacy: 1 }, base as never)).ok).toBe(true)
+    const after = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!
+    const earlier = after.history[0]!.value
+    expect(earlier).toEqual({ debug: false, token: "«hidden»", legacy: 1 })
+    expect(JSON.stringify(history)).not.toContain("s3cr3t")
+    expect((await manager.setSettings(key, pluginDir, "main", "", earlier as never, after.value as never)).ok).toBe(true)
+    expect(await readFile(file(), "utf8")).toBe(original)
   })
 
   test("invalid values, stale editors, broken files and unknown projects are refused without writing", async () => {
