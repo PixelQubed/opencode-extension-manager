@@ -23,7 +23,8 @@ const commit = run("git", ["rev-parse", "--verify", `${ref}^{commit}`]).trim()
 const work = mkdtempSync(join(tmpdir(), "oxm-pack-"))
 try {
   const tar = join(work, "source.tar")
-  run("git", ["archive", "--format=tar", "-o", tar, commit])
+  // Line endings as committed, whatever the packer's autocrlf/eol settings, so any machine packs the same bytes.
+  run("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", "-o", tar, commit])
   const source = join(work, "source")
   mkdirSync(source)
   // A relative path: GNU tar reads "C:" in an absolute Windows path as a remote host.
