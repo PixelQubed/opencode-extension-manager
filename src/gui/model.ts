@@ -100,7 +100,7 @@ export function createModel(ctx: Context) {
           actions: whenIdle ? undefined : [{ label: ctx.t("restart.whenIdle"), run: () => void restart(true, reason, server) }],
         })
       }
-      else if (status.state === "waiting") ctx.toast.show({ title: ctx.t("restart.waiting", { count: status.running }), variant: "default" })
+      else if (status.state === "waiting") ctx.toast.show({ title: ctx.plural("restart.waiting", status.running), variant: "default" })
       await refresh()
     } catch (cause) {
       ctx.toast.show({ title: message(cause), variant: "error", duration: 10_000 })
@@ -182,8 +182,24 @@ export function createModel(ctx: Context) {
     await mutate(ctx.t("result.revert"), (b) => b.revert({ key: entry.key, spec: entry.spec, previous: result.revert }))
   }
 
+  /** Plugin icons by name@version: a validated data: URL, or "" when the package declares none. Asked once each. */
+  const icons = new Map<string, Promise<string>>()
+  function icon(name: string, version: string): Promise<string | undefined> {
+    const key = `${name}@${version}`
+    let pending = icons.get(key)
+    if (!pending) {
+      pending = bridge.icon({ name, version }).then(
+        (answer) => (typeof answer === "string" ? answer : ""),
+        () => "",
+      )
+      icons.set(key, pending)
+    }
+    return pending.then((url) => url || undefined)
+  }
+
   return {
     bridge,
+    icon,
     state,
     error,
     loading,

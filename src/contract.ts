@@ -35,11 +35,13 @@ export const Manager = Ipc.define({
     detail: { input: Schema.Struct({ name: Schema.String, refresh: Schema.Boolean }), output: Schema.Json },
     intelligence: { input: Schema.Struct({ name: Schema.String, version: Schema.optional(Schema.String), key: Schema.optional(Schema.String), scope: Schema.optional(Schema.String) }), output: Schema.Json },
     install: { input: Schema.Struct({ name: Schema.String, version: Schema.String }), output: Schema.Json },
-    remove: { input: Key, output: Schema.Json },
+    /** `self` confirms removing the manager itself; without it the manager refuses. */
+    remove: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, self: Schema.optional(Schema.Boolean) }), output: Schema.Json },
     setVersion: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, version: Schema.String }), output: Schema.Json },
     revert: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, previous: Schema.String }), output: Schema.Json },
     update: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, version: Schema.String }), output: Schema.Json },
-    setEnabled: { input: Schema.Struct({ id: Schema.String, enabled: Schema.Boolean }), output: Schema.Json },
+    /** `self` confirms disabling the manager itself; without it the manager refuses. */
+    setEnabled: { input: Schema.Struct({ id: Schema.String, enabled: Schema.Boolean, self: Schema.optional(Schema.Boolean) }), output: Schema.Json },
     clearCache: { output: Schema.Boolean },
     setPolicy: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, policy: Policy }), output: Schema.Json },
     previewPolicy: { input: Schema.Struct({ key: Schema.String, spec: Schema.String, policy: Policy }), output: Schema.Json },
@@ -63,6 +65,8 @@ export const Manager = Ipc.define({
     /** The commit a Git spec names now, for a pinned install; reads the host's API, installs nothing. */
     pinGit: { input: Schema.Struct({ spec: Schema.String }), output: Schema.Json },
     installGit: { input: Schema.Struct({ spec: Schema.String }), output: Schema.Json },
+    /** A package's declared icon as a validated `data:` URL, or null; `version` empty means the latest. */
+    icon: { input: Schema.Struct({ name: Schema.String, version: Schema.String }), output: Schema.Json },
   },
   events: {
     /** Something the list shows may have changed: the config, the server's plugins, or a restart or update status. */

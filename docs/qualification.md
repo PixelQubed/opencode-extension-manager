@@ -154,7 +154,7 @@ The M2 warning about unfiltered catalogue DNS and automatically rendered README 
 
 ## Milestone 4 UI and usability
 
-Qualified on 5 December 2026 using Windows OpenCode Desktop and service 2.4.4, Bun 1.3.14 and the feature checkout based on `81ae735`. The acceptance profile had a private home, config, data directory and authenticated loopback service on port 28971. Its manager registration points to the checkout's tracked Desktop bundle. Owner visual acceptance is pending. See the [release roadmap](release-roadmap.md).
+Qualified on 5 December 2026 using Windows OpenCode Desktop and service 2.4.5 (corrected; this record first said 2.4.4 — see the version note under the owner feedback below), Bun 1.3.14 and the feature checkout based on `81ae735`. The acceptance profile had a private home, config, data directory and authenticated loopback service on port 28971. Its manager registration points to the checkout's tracked Desktop bundle. Owner visual acceptance is pending. See the [release roadmap](release-roadmap.md).
 
 | Check | Observed result |
 | --- | --- |
@@ -169,7 +169,31 @@ Qualified on 5 December 2026 using Windows OpenCode Desktop and service 2.4.4, B
 | Regression suite | TypeScript, 151 Bun tests with 504 assertions, and the Vite production build passed. Three browsing tests cover combined filters, sort order and source restoration. M1–M3 runtime and security qualification remains in the earlier sections. |
 | Stable installation | The live server and CLI config hashes matched their pre-M4 values (`3ee3d2156659…` and `32c0f25b46ff…`). The final test Desktop launched against the private service through the review launcher. |
 
-This qualification covers the stock OpenCode theme on Windows 2.4.4. Screen-reader speech, other operating systems, third-party themes and other host versions await separate qualification. Actual Git installation and release packaging remain M5 work.
+This qualification covers the stock OpenCode theme on Windows 2.4.5. Screen-reader speech, other operating systems, third-party themes and other host versions await separate qualification. Actual Git installation and release packaging remain M5 work.
+
+## Milestone 4 owner feedback
+
+The owner's hands-on review of the M4 candidate did not pass visual acceptance. The refinements were qualified on 5 December 2026 in the isolated `.qualification` profile (own home, config, data, cache and state; authenticated loopback service on port 28912) against the development checkout based on `9585a79`, with Bun 1.3.14 on Windows 11 Pro 10.0.26200. Owner acceptance of the refined candidate is pending.
+
+**Versions.** `opencode-cli --version` reports `opencode v2.4.5` for the live service (PID 46416), the M4 review profile's service and the isolated service; the installed Desktop is 2.4.5 (file version 2.4.5.0). The Desktop binary was updated at 23:22 on 4 December and the review profile's only CLI (`2.4.5-x64`) was unpacked at 00:52 on 5 December, so the M4 run above used 2.4.5, not 2.4.4 as first recorded. M1–M3 records are unchanged.
+
+| Check | Observed result |
+| --- | --- |
+| Native integration | The 2.4.4 and 2.4.5 SDKs offer `SettingsPage` targets `general` and `servers` only; nothing adds to Settings › Extensions › Plugins. Without patching the host or its DOM, integration there is unavailable; the owner chose an own page in the native style. The page is now "Plugin manager" with a puzzle icon. The native MCPs, Plugins and Skills tabs were unchanged. |
+| Layout | Installed and Discover in list view render one bordered card of rows; grid view renders separate tiles (two columns at 100% zoom), with actions on a footer row. Sources… and Refresh sit in their own group on the Discover heading; Update all and Check for updates on the Installed heading. |
+| Tags and status | Status, restart pending, version, pin, source and generation tags are short and coloured from theme tokens; "Declared:" no longer appears in browsing views (evidence stays in tooltips, details and reports). The status filter offers All, Active, Disabled and Failed with counts; Loading, Not reported and Unknown appear under All only, in neutral or info tones. |
+| Plugin icons | 52 packages listed by OpenDock and the installed entries were checked: none declares `opencode.icon` or `icon`, so every row showed its category glyph and no image was downloaded. Fetching, type sniffing, the 256 KiB limit, SVG refusal, path containment, caching and re-validation of cached files are covered by unit tests only. |
+| README rendering | The Context7 README rendered headings, paragraphs, bold, inline code, bullet lists, highlighted JSON and shell blocks and a styled link. The parser is covered by 12 tests, including raw HTML reduced to text, images as placeholders, `javascript:`/`data:`/`file:` links refused and relative links confined to the package's repository. |
+| Options editor | The manager's own options opened as a form generated from its declared schema: two fields and two switches, each with description, limits, default and a reset. `catalogueHours` 0 showed "must be at least 1" next to the field and disabled Save. Saving 12 wrote `{"package": "file:///…", "options": {"catalogueHours": 12}}`; the main process logged "settings applied" with `catalogueHours: 12` 0.22 s later, without a restart. Raw JSON is under a collapsed Advanced section. |
+| Self-management: Desktop page | The host's switch in Settings › Extensions › Plugins removed the Plugin manager page live. With it off, a config edit produced no "settings applied" log; after switching it on, the same kind of edit was applied within 5 s. So the switch also stops the manager's main-process work. The dialog's "Open Extensions settings" opens Settings › Extensions (on its MCPs tab; the API cannot choose the Plugins tab, so the text says to choose it). |
+| Self-management: whole plugin | Confirming "Turn off the whole plugin" appended `"-extension-manager"` to `plugins`; the page and the host's Plugins row disappeared at once. Deleting only that line (leaving a trailing comma, which the host accepted) brought both back live, without a restart. |
+| Self-management: uninstall | Confirming "Uninstall" removed the `file:///…` entry and its options; the page disappeared at once. `opencode plugin add file:///P:/Git/tools/opencode-extension-manager` was **refused** by the 2.4.5 CLI ("Plugin target must be an npm registry package or Git package specifier"), so the dialog now gives a local install the config line to add back instead; adding it restored the page live. Sources added earlier were still listed afterwards. For registry and Git installs the recovery is `opencode plugin add <spec>`, the path M1 qualified for installs; reinstalling the manager from npm awaits publication. |
+| Keyboard and zoom | Arrow keys move between Installed and Discover in both directions (the return direction lost focus at first; fixed and re-checked). At 200% zoom the Installed page stayed legible without clipping or overlap. |
+| Themes | Installed (list and grid), Discover (grid), the options form, the self-management dialog, details and Sources were reviewed in Dark; Installed (list), Discover (grid) and the status filter in Light. The isolated profile's scheme and zoom were restored to System and 100% afterwards. |
+| Regression suite | TypeScript, 176 Bun tests with 620 assertions across 17 files, and the Vite build passed. New tests cover README parsing and link safety, icon caching and refusal, the options form helpers, the manager's own settings schema, confirmed self-disable and self-removal, and every literal message key (including plurals, which three earlier strings read incorrectly). |
+| Stable installation | The live service (2.4.5, PID 46416) and its config were not touched. The M4 review profile, which loads this checkout, was not touched or restarted; it picks up the rebuilt bundle the next time it loads the plugin. |
+
+Not covered: a narrow window below the host's settings width (the window could not be resized safely beside other open OpenCode windows; 200% zoom was used instead); an actual package icon in the app; screen-reader speech; Light-theme review of every dialog.
 
 ## Findings that shaped the design
 
@@ -194,5 +218,5 @@ This qualification covers the stock OpenCode theme on Windows 2.4.4. Screen-read
 - Replacing `opencode-plugin-market` or `opencode-plugin-hub` in the live configuration. That is the owner's
   decision.
 - Git-hosted plugin specs, which are covered by unit tests only.
-- Non-Windows platforms and OpenCode versions other than 2.4.4.
+- Non-Windows platforms and OpenCode versions other than 2.4.4 and 2.4.5.
 - The `zh` locale in the real Desktop.

@@ -19,7 +19,7 @@ Adding a source **only reads a list**:
 - A reply is limited to 1 MiB and 1000 plugins. Catalogue redirects are refused before following them; use the final address directly.
 - It never clones a repository, runs a script or installs anything. Nothing it lists is installed until you choose a plugin and confirm.
 - Remote catalogue, npm, Git metadata and repository-status requests resolve their hostname once, reject private, loopback, link-local, reserved and mixed DNS answers, and connect to the validated address. Redirects and proxy use are not supported. An explicit local exception is restricted to the exact loopback host and address; it does not extend to remote catalogues. The policy classifies standard IP ranges; unusual routing or tunnels that make public addresses reach internal services require separate network isolation.
-- Package READMEs are shown as inert text, so untrusted Markdown images and HTML do not cause background requests. Catalogue text and version claims remain untrusted; listing a package does not verify its identity or safety. Review links and installation targets before opening or confirming them.
+- Package READMEs are rendered from a parsed tree, never as HTML: raw HTML is reduced to text, images are shown as placeholders and never loaded, and links open only when clicked, in the system browser, and only to web addresses. Untrusted Markdown therefore causes no background requests. Catalogue text and version claims remain untrusted; listing a package does not verify its identity or safety. Review links and installation targets before opening or confirming them.
 - Addresses containing a user name or password are refused. The address is stored and requested as entered, including its query string: do not put tokens or other secrets in it. The manager provides no separate authentication for private repositories or catalogues.
 - The stored list holds only each source's address, name, on/off state and explicit loopback permission, in the manager's plugin storage. Listings are cached with the catalogue cache (`<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`).
 
@@ -88,7 +88,7 @@ If one source fails, the others still answer. The footer names the source that f
 
 ## Caching and errors
 
-- A listing is served from cache for 6 hours.
+- A listing is served from cache for 6 hours (the manager's `catalogueHours` option, 1–72).
 - **Refresh** (or the refresh button on a source) reads it again.
 - When a read fails, a cached listing up to a week old is served and marked stale, with the reason.
 - Each source keeps its own error. Errors name the cause:

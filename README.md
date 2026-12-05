@@ -1,6 +1,6 @@
 # OpenCode Extension Manager
 
-An extension manager for OpenCode V2 Desktop (2.4.4 or later). It appears in **Settings → Extension manager** and
+An extension manager for OpenCode V2 Desktop (2.4.4 or later). It appears in **Settings → Plugin manager** and
 lets you:
 
 - discover plugins through OpenDock's catalogue or npm search, filtered by compatibility, category and sort order;
@@ -9,7 +9,7 @@ lets you:
 - see each configured plugin's actual runtime status (active, failed, disabled, missing or unknown);
 - open evidence-based compatibility and conflict reports, with possible alternatives ranked from available metadata.
 
-In **Settings → Extension manager**, **Installed** shows the configured version or pin and the observed runtime status.
+In **Settings → Plugin manager**, **Installed** shows the configured version or pin and the observed runtime status.
 **Discover** searches the selected catalogue. Both views share a list/grid preference. Open a plugin name for information,
 then **Plugin report** for compatibility, conflicts, maintenance and alternatives. Installed entries also have a report
 under **More actions**. Desktop remembers the view, filters, source and sort order in the current profile.
@@ -70,6 +70,21 @@ opencode plugin add opencode-extension-manager@0.1.0
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `registry` | `https://registry.npmjs.org` | Public HTTPS npm registry used for search, details and READMEs. Private, loopback and plain HTTP registries are not supported. |
+| `catalogueHours` | `6` | How long a catalogue or source answer is reused before it is read again (1–72). Refresh always reads again. |
+| `icons` | `true` | Download the icon a plugin declares in its own package. Off shows category icons only and makes no image requests. |
+| `idleUpdates` | `true` | Let plugins whose "Update when idle" switch is on update while no session runs. Off pauses every such update. |
+
+Edit them in **Plugin manager → ⋯ → Options…** on the manager's own row. Changes apply at once, without a restart.
+
+### Turning the manager off or removing it
+
+Open **⋯ → Turn off or remove…** on the manager's own row. Each choice names what stops working and the way back:
+
+| Choice | Way back |
+| --- | --- |
+| Hide the Desktop page | Settings › Extensions › Plugins: switch `extension-manager` back on. |
+| Turn off the whole plugin (writes `"-extension-manager"` to the global config) | Delete that line from the global `opencode.json` (Settings › Extensions › Plugins › Manage in opencode.json) and save. |
+| Uninstall | `opencode plugin add <spec>`; for a local directory, add its `file:///…` line back to `plugins`. |
 
 ## Catalogue sources
 
@@ -90,7 +105,7 @@ Caching:
 
 Reports distinguish package declarations from runtime observations, identify possible overlap without asserting a conflict, and show the evidence and limitations behind maintenance and alternative rankings. See [Intelligence](docs/intelligence.md).
 
-Remote metadata requests refuse redirects and private or reserved network destinations and pin validated DNS answers. Explicitly authorised loopback manifest catalogues remain available. README text is inert. See [Plugin sources](docs/sources.md) for the exact boundary and limitations.
+Remote metadata requests refuse redirects and private or reserved network destinations and pin validated DNS answers. Explicitly authorised loopback manifest catalogues remain available. README Markdown is rendered without HTML, images or automatic requests. See [Plugin sources](docs/sources.md) for the exact boundary and limitations.
 
 ## Localisation
 

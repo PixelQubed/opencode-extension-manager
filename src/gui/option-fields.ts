@@ -1,0 +1,56 @@
+/**
+ * The pure parts of the options form: which control a schema gets, and reading and writing a value by path.
+ */
+import type { Json, JsonObject, JsonSchema } from "../core/options"
+
+export const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b)
+
+/** A JSON Pointer for a path of property names, as validation issues name them. */
+export const pointer = (path: readonly string[]) => (path.length ? "/" + path.map((key) => key.replace(/~/g, "~0").replace(/\//g, "~1")).join("/") : "/")
+
+/** What the form shows for a schema, or `json` when only the JSON editor can edit it faithfully. */
+export type FieldKind = "boolean" | "enum" | "number" | "integer" | "string" | "list" | "object" | "json"
+
+export function fieldKind(schema: JsonSchema): FieldKind {
+  if (schema.enum?.length && schema.enum.every((option) => typeof option === "string" || typeof option === "number")) return "enum"
+  const types = (Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : []).filter((type) => type !== "null")
+  if (types.length !== 1) return "json"
+  const type = types[0]
+  if (type === "boolean" || type === "string" || type === "number" || type === "integer") return type
+  if (type === "array") {
+    const items = schema.items
+    if (!items) return "json"
+    const kind = fieldKind(items)
+    return kind === "string" || kind === "number" || kind === "integer" || kind === "enum" ? "list" : "json"
+  }
+  if (type === "object") return schema.properties && Object.keys(schema.properties).length ? "object" : "json"
+  return "json"
+}
+
+/** The value at `path`, or undefined. */
+export function valueAt(value: Json | undefined, path: readonly string[]): Json | undefined {
+  let current = value
+  for (const key of path) {
+    if (!current || typeof current !== "object" || Array.isArray(current)) return undefined
+    current = (current as Record<string, Json>)[key]
+  }
+  return current
+}
+
+/** A copy of `root` with `path` set to `value`, or removed when `value` is undefined; empty groups are removed. */
+export function withValue(root: JsonObject, path: readonly string[], value: Json | undefined): JsonObject {
+  const [key, ...rest] = path
+  if (key === undefined) return root
+  const next: JsonObject = { ...root }
+  if (rest.length === 0) {
+    if (value === undefined) delete next[key]
+    else next[key] = value
+    return next
+  }
+  const child = next[key]
+  const inner = withValue(child && typeof child === "object" && !Array.isArray(child) ? (child as JsonObject) : {}, rest, value)
+  if (Object.keys(inner).length === 0) delete next[key]
+  else next[key] = inner
+  return next
+}
+

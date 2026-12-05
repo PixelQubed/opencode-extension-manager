@@ -1,5 +1,6 @@
 /**
- * The Extension manager settings page switches between installed plugins and catalogue discovery.
+ * The Plugin manager settings page: installed plugins and catalogue discovery, in the layout of the native
+ * Settings › Extensions page (pill tabs, a heading with its actions on the right, one bordered card of rows).
  *
  * The installed list follows the config and the server by itself (see model.ts); the header's action restarts
  * OpenCode, which main refuses while a session runs.
@@ -7,36 +8,41 @@
  * The discover filters, the install confirmation and the one-at-a-time "update all" follow
  * lay-wang/opencode-plugin-market (MIT); see THIRD_PARTY_NOTICES.md.
  */
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js"
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
-import { filterInstalled, preferredSource } from "./filters"
-import { Choices, PluginIcon, StateMessage, categoryTone, type BrowsePrefs } from "./browse"
+import { GridGlyph, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
 import { confirmChange } from "./confirm"
-import { openIntelligence } from "./intelligence"
 import { openDetail } from "./detail"
-import { fileName, isDisabled, pinTarget, relativeTime } from "./format"
+import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
+import { openIntelligence } from "./intelligence"
 import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
+import { openSelf } from "./self"
 import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
+import { filterInstalled, preferredSource } from "./filters"
 
-const installedStatuses = ["all", "active", "failed", "loading", "disabled", "missing", "unknown", "updates"] as const
 type Sort = NonNullable<SearchInput["sort"]>
+type Layout = "list" | "grid"
 
 export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: BrowsePrefs; target?: string }) {
   const { ctx, model } = props
   const ui = ctx.ui
   const t = ctx.t
   const locale = () => ctx.locale.locale()
-
   const prefs = props.prefs
   const section = () => prefs.value.section
-  const [query, setQuery] = createSignal("")
-  createEffect(on(() => props.target, target => {
-    if (target === "installed" || target === "discover") prefs.update(p => { p.section = target })
-  }))
+
+  createEffect(
+    on(
+      () => props.target,
+      (target) => {
+        if (target === "installed" || target === "discover") prefs.update((p) => void (p.section = target))
+      },
+    ),
+  )
   onMount(() => {
     model.follow()
     void model.refresh().then(() => model.checkUpdates(false))
@@ -48,9 +54,6 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
   }
 
   const entries = () => model.state()?.entries ?? []
-  const outdated = () => entries().filter((entry) => model.updates().get(entry.key)?.outdated && entry.kind === "npm")
-  const visibleEntries = () => filterInstalled(entries(), query(), prefs.value.status, prefs.value.installedSort, locale(),
-    entry => Boolean(model.updates().get(entry.key)?.outdated))
   /** Whether a catalogue item is configured: npm by name, Git by repository whatever its ref. */
   const isInstalled = (item: CatalogueItem) =>
     item.git
@@ -60,66 +63,58 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
   return (
     <ui.SettingsLayout
       title={t("title")}
+      description={t("description")}
       actions={
         <ui.Button size="small" variant="ghost" icon="refresh" disabled={model.state()?.restart.state === "relaunching"} onClick={() => void confirmRestart()}>
           {t("restart.button")}
         </ui.Button>
       }
     >
-      <Banners ctx={ctx} model={model} />
-      <div class="oxm-nav">
-        <Choices ctx={ctx} label={t("browse.section")} value={section()} change={value => prefs.update(p => { p.section = value })}
-          items={[{ value: "installed", label: t("installed.title") }, { value: "discover", label: t("discover.title") }]} />
-        <Choices ctx={ctx} label={t("browse.layout")} value={prefs.value.layout} change={value => prefs.update(p => { p.layout = value })}
-          items={[{ value: "list", label: t("browse.list"), icon: "menu" }, { value: "grid", label: t("browse.grid"), icon: "dot-grid" }]} />
+      <div class="oxm-page">
+        <Banners ctx={ctx} model={model} />
+        <div class="oxm-tabs">
+          <Segmented
+            ctx={ctx}
+            role="tablist"
+            label={t("browse.section")}
+            value={section()}
+            change={(value) => prefs.update((p) => void (p.section = value))}
+            items={[
+              { value: "installed", label: t("installed.title"), count: model.state() ? entries().length : undefined },
+              { value: "discover", label: t("discover.title") },
+            ]}
+          />
+          <Segmented
+            ctx={ctx}
+            label={t("browse.layout")}
+            value={prefs.value.layout}
+            change={(value) => prefs.update((p) => void (p.layout = value))}
+            items={[
+              { value: "list", label: t("browse.list"), icon: "bullet-list", iconOnly: true },
+              { value: "grid", label: t("browse.grid"), glyph: <GridGlyph />, iconOnly: true },
+            ]}
+          />
+        </div>
+        <Show when={section() === "installed"} fallback={<Discover ctx={ctx} model={model} prefs={prefs} installed={isInstalled} />}>
+          <Installed ctx={ctx} model={model} prefs={prefs} locale={locale()} />
+        </Show>
       </div>
-      <Show when={section() === "installed"} fallback={<Discover ctx={ctx} model={model} prefs={prefs} installed={isInstalled} locale={locale()} />}>
-        <ui.SettingsSection
-          title={t("installed.entry")}
-          footer={<UpdateFooter ctx={ctx} model={model} outdated={outdated()} />}
-        >
-          <div class="oxm-toolbar">
-            <ui.TextInput type="search" label={t("browse.findInstalled")} placeholder={t("browse.findInstalled")} value={query()} onInput={setQuery} class="oxm-search" />
-            <ui.Select label={t("browse.runtime")} value={prefs.value.status}
-              options={installedStatuses.map(value => ({ value, label: t(value === "all" ? "browse.allStatuses" : value === "updates" ? "browse.updates" : 'status.' + value) }))}
-              onChange={value => prefs.update(p => { p.status = value })} />
-            <ui.Select label={t("discover.sort")} value={prefs.value.installedSort}
-              options={[{ value: "configured", label: t("browse.configOrder") }, { value: "name", label: t("browse.nameOrder") }]}
-              onChange={value => prefs.update(p => { p.installedSort = value })} />
-            <Show when={model.projects().length > 0}>
-              <ui.Select
-                label={t("scope.label")}
-                value={model.scope() || "*"}
-                options={[{ value: "*", label: t("scope.global") }, ...model.projects().map((project) => ({ value: project.directory, label: t("scope.withProject", { name: fileName(project.directory) }) }))]}
-                onChange={(value) => model.setScope(value === "*" ? "" : value)}
-                placement="bottom-start"
-              />
-            </Show>
-          </div>
-          <Show when={model.error()}><StateMessage ctx={ctx} error text={model.error()} action={t("retry")} run={() => void model.refresh()} /></Show>
-          <Show when={model.state()} fallback={<Show when={!model.error()}><StateMessage ctx={ctx} busy text={t("loading")} /></Show>}>
-            <Show when={visibleEntries().length} fallback={<StateMessage ctx={ctx} text={t(entries().length ? "discover.empty" : "installed.empty")}
-              action={t("browse.reset")} run={entries().length ? () => { setQuery(""); prefs.update(p => { p.status = "all" }) } : undefined} />}>
-              <div class="oxm-results" data-layout={prefs.value.layout}>
-                <For each={visibleEntries()}>{entry => <InstalledRow ctx={ctx} model={model} entry={entry} />}</For>
-              </div>
-            </Show>
-          </Show>
-        </ui.SettingsSection>
-      </Show>
     </ui.SettingsLayout>
   )
 }
 
 function Banners(props: { ctx: Context; model: Model }) {
   const t = props.ctx.t
+  const ui = props.ctx.ui
   const state = () => props.model.state()
   const stale = () => state()?.entries.filter((entry) => entry.restartReason === "stale") ?? []
   const terminal = () => state()?.entries.filter((entry) => entry.restartReason === "terminal") ?? []
+  const [hideTerminal, setHideTerminal] = createSignal("")
+  const terminalKey = () => terminal().map((entry) => entry.key).join("|")
   return (
     <>
       <For each={state()?.files.filter((file) => file.parseError) ?? []}>
-        {(file) => <div class="oxm-banner" data-tone="danger">{t("banner.parse", { file: file.path, error: file.parseError })}</div>}
+        {(file) => <div class="oxm-banner" data-tone="danger" role="alert">{t("banner.parse", { file: file.path, error: file.parseError })}</div>}
       </For>
       <Show when={state() && !state()!.runtime.available}>
         <div class="oxm-banner" data-tone="warn">{t("banner.runtime", { error: state()!.runtime.error })}</div>
@@ -129,47 +124,60 @@ function Banners(props: { ctx: Context; model: Model }) {
       </Show>
       <Show when={state()?.restart.state === "waiting"}>
         <div class="oxm-banner oxm-banner-row" data-tone="info">
-          <span>{t("restart.waiting", { count: state()!.restart.running })}</span>
-          <props.ctx.ui.Button size="small" variant="ghost" onClick={() => void props.model.cancelRestart()}>
+          <span>{props.ctx.plural("restart.waiting", state()!.restart.running)}</span>
+          <ui.Button size="small" variant="ghost" onClick={() => void props.model.cancelRestart()}>
             {t("restart.cancel")}
-          </props.ctx.ui.Button>
+          </ui.Button>
         </div>
       </Show>
       <Show when={state()?.restart.state === "relaunching"}>
         <div class="oxm-banner" data-tone="info">{t("restart.relaunching")}</div>
       </Show>
       <Show when={state()?.restart.state === "failed"}>
-        <div class="oxm-banner" data-tone="danger">{state()!.restart.error}</div>
+        <div class="oxm-banner" data-tone="danger" role="alert">{state()!.restart.error}</div>
       </Show>
       <Show when={stale().length > 0 && state()?.restart.state !== "waiting"}>
-        <div class="oxm-banner oxm-banner-row" data-tone="warn">
+        <div class="oxm-banner oxm-banner-row" data-tone="info">
           <span>{t("restart.stale", { list: stale().map((entry) => `${entry.name} ${entry.runtimeVersion} → ${entry.installedVersion}`).join(", ") })}</span>
-          <props.ctx.ui.Button size="small" variant="neutral" onClick={() => void props.model.restart(true, "stale plugin")}>
+          <ui.Button size="small" variant="neutral" onClick={() => void props.model.restart(true, "stale plugin")}>
             {t("restart.whenIdle")}
-          </props.ctx.ui.Button>
+          </ui.Button>
         </div>
       </Show>
-      <Show when={terminal().length > 0}>
-        <div class="oxm-banner">{t("restart.terminal", { list: terminal().map((entry) => entry.name).join(", ") })}</div>
+      <Show when={terminal().length > 0 && hideTerminal() !== terminalKey()}>
+        <div class="oxm-banner oxm-banner-row">
+          <span>{t("restart.terminal", { list: terminal().map((entry) => entry.name).join(", ") })}</span>
+          <ui.IconButton icon="close-small" size="small" label={t("dismiss")} onClick={() => setHideTerminal(terminalKey())} />
+        </div>
       </Show>
     </>
   )
 }
 
-function UpdateFooter(props: { ctx: Context; model: Model; outdated: InstalledEntry[] }) {
-  const { ctx, model } = props
+function Installed(props: { ctx: Context; model: Model; prefs: BrowsePrefs; locale: string }) {
+  const { ctx, model, prefs } = props
   const ui = ctx.ui
   const t = ctx.t
+  const [query, setQuery] = createSignal("")
+  const entries = () => model.state()?.entries ?? []
+  const status = () => statusFilter(prefs.value.status)
+  const visible = () => filterInstalled(entries(), query(), status(), prefs.value.installedSort, props.locale)
+  const outdated = () => entries().filter((entry) => model.updates().get(entry.key)?.outdated && entry.kind === "npm")
+  const counts = () => {
+    const all = entries()
+    return { active: all.filter((e) => e.status === "active").length, disabled: all.filter((e) => e.status === "disabled").length, failed: all.filter((e) => e.status === "failed").length }
+  }
+
   const summary = () => {
     if (model.checking()) return t("installed.checking")
     if (model.checkError()) return t("installed.checkFailed", { error: model.checkError() })
     if (!model.checkedAt()) return ""
-    const when = t("installed.checkedAt", { when: relativeTime(model.checkedAt(), Date.now(), ctx.locale.locale()) })
-    return props.outdated.length === 0 ? `${when}. ${t("installed.upToDate")}` : when
+    const when = t("installed.checkedAt", { when: relativeTime(model.checkedAt(), Date.now(), props.locale) })
+    return outdated().length === 0 ? `${when}. ${t("installed.upToDate")}` : `${when}. ${ctx.plural("installed.updatesFound", outdated().length)}`
   }
 
   async function updateAll() {
-    const targets = props.outdated
+    const targets = outdated()
       .map((entry) => ({ entry, latest: model.updates().get(entry.key)?.latest ?? "" }))
       .filter((target) => target.latest)
     if (targets.length === 0) return
@@ -191,36 +199,103 @@ function UpdateFooter(props: { ctx: Context; model: Model; outdated: InstalledEn
     if (choice.restart && succeeded > 0) await model.restart(true, "after updates")
   }
 
+  const statusLabel = (value: (typeof STATUS_FILTERS)[number]) =>
+    value === "all" ? t("browse.allStatuses") : `${t(`status.${value}`)} (${counts()[value]})`
+
   return (
-    <div class="oxm-footer">
-      <span class="oxm-muted">{summary()}</span>
-      <div class="oxm-actions">
-        <Show when={props.outdated.length > 0}>
+    <section class="oxm-section" aria-label={t("installed.entry")}>
+      <SectionHead title={model.scope() ? t("scope.withProject", { name: fileName(model.scope()) }) : t("installed.heading")} detail={summary()}>
+        <Show when={outdated().length > 0}>
           <ui.Button size="small" variant="neutral" icon="arrow-down-to-line" disabled={Boolean(model.busy())} onClick={() => void updateAll()}>
-            {t("installed.updateAll", { count: props.outdated.length })}
+            {t("installed.updateAll", { count: outdated().length })}
           </ui.Button>
         </Show>
         <ui.Button size="small" variant="ghost" busy={model.checking()} onClick={() => void model.checkUpdates(true)}>
           {t("installed.checkUpdates")}
         </ui.Button>
+      </SectionHead>
+      <div class="oxm-filters">
+        <ui.TextInput type="search" label={t("browse.findInstalled")} placeholder={t("browse.findInstalled")} value={query()} onInput={setQuery} class="oxm-search" />
+        <div class="oxm-filter-group">
+          <ui.Select
+            label={t("browse.runtime")}
+            value={status()}
+            options={STATUS_FILTERS.map((value) => ({ value, label: statusLabel(value) }))}
+            onChange={(value) => prefs.update((p) => void (p.status = value))}
+          />
+          <ui.Select
+            label={t("discover.sort")}
+            value={prefs.value.installedSort}
+            options={[
+              { value: "configured", label: t("browse.configOrder") },
+              { value: "name", label: t("browse.nameOrder") },
+            ]}
+            onChange={(value) => prefs.update((p) => void (p.installedSort = value))}
+          />
+          <Show when={model.projects().length > 0}>
+            <ui.Select
+              label={t("scope.label")}
+              value={model.scope() || "*"}
+              options={[{ value: "*", label: t("scope.global") }, ...model.projects().map((project) => ({ value: project.directory, label: t("scope.withProject", { name: fileName(project.directory) }) }))]}
+              onChange={(value) => model.setScope(value === "*" ? "" : value)}
+              placement="bottom-end"
+            />
+          </Show>
+        </div>
       </div>
+      <Show when={model.error()}>
+        <StateMessage ctx={ctx} error text={model.error()} action={t("retry")} run={() => void model.refresh()} />
+      </Show>
+      <Show when={model.state()} fallback={<Show when={!model.error()}><StateMessage ctx={ctx} busy text={t("loading")} /></Show>}>
+        <Show
+          when={visible().length}
+          fallback={
+            <StateMessage
+              ctx={ctx}
+              text={t(entries().length ? "browse.noMatch" : "installed.empty")}
+              action={entries().length ? t("browse.reset") : t("installed.discover")}
+              run={entries().length ? () => (setQuery(""), prefs.update((p) => void (p.status = "all"))) : () => prefs.update((p) => void (p.section = "discover"))}
+            />
+          }
+        >
+          <Results layout={prefs.value.layout}>
+            <For each={visible()}>{(entry) => <InstalledItem ctx={ctx} model={model} entry={entry} layout={prefs.value.layout} />}</For>
+          </Results>
+        </Show>
+      </Show>
+    </section>
+  )
+}
+
+function Results(props: { layout: Layout; children: JSX.Element }) {
+  return (
+    <div class="oxm-results" data-layout={props.layout} role="list">
+      {props.children}
     </div>
   )
 }
 
-function StatusPill(props: { ctx: Context; entry: InstalledEntry }) {
-  const ui = props.ctx.ui
+/** The status tag: what the plugin is, with passing states named as such rather than as errors. */
+function StatusTag(props: { ctx: Context; entry: InstalledEntry }) {
+  const t = props.ctx.t
+  const tone = () => ({ active: "success", failed: "danger", disabled: "neutral", loading: "info", missing: "neutral", unknown: "neutral" })[props.entry.status]
+  const title = () =>
+    props.entry.status === "failed"
+      ? props.entry.error || t("status.failed.title")
+      : props.entry.status === "missing" || props.entry.status === "unknown" || props.entry.status === "loading"
+        ? t(`status.${props.entry.status}.title`)
+        : undefined
   return (
-    <span class="oxm-pill" data-status={props.entry.status} title={props.entry.error || undefined}>
+    <Tag tone={tone()} title={title()}>
       <Show when={props.entry.status === "loading"} fallback={<span class="oxm-dot" />}>
-        <ui.Loader size="small" />
+        <props.ctx.ui.Loader size="small" />
       </Show>
-      {props.ctx.t(`status.${props.entry.status}`)}
-    </span>
+      {t(`status.${props.entry.status}`)}
+    </Tag>
   )
 }
 
-function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry }) {
+function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntry; layout: Layout }) {
   const { ctx, model } = props
   const ui = ctx.ui
   const t = ctx.t
@@ -266,63 +341,99 @@ function InstalledRow(props: { ctx: Context; model: Model; entry: InstalledEntry
     if (confirmed) await model.mutate(t("menu.remove"), (bridge) => bridge.remove({ key: entry().key, spec: entry().spec }))
   }
 
-  const toggle = (enabled: boolean) =>
-    void model.mutate(t("entry.enable"), (bridge) => bridge.setEnabled({ id: entry().id, enabled }))
+  const toggle = (enabled: boolean) => void model.mutate(t("entry.enable"), (bridge) => bridge.setEnabled({ id: entry().id, enabled }))
 
   const menu = (): UiMenuEntry[] => {
     const items: UiMenuEntry[] = []
+    items.push({ label: t("menu.options"), icon: "sliders", disabled: busy(), onSelect: () => openOptions(ctx, model, entry()) })
     if (entry().kind === "npm") {
       items.push({ label: t("menu.details"), icon: "eye", onSelect: () => openDetail(ctx, model, entry().name, entry()) })
-      items.push({ label: t("menu.changeVersion"), icon: "branch", disabled: busy(), onSelect: () => openDetail(ctx, model, entry().name, entry()) })
       if (pin()) items.push({ label: t("menu.pin", { version: pin() }), icon: "pin", disabled: busy(), onSelect: () => void confirmPin() })
       if (!entry().self) items.push({ label: t("menu.policy"), icon: "settings-gear", disabled: busy(), onSelect: () => openPolicy(ctx, model, entry()) })
-      items.push({ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${entry().name}`) })
     }
-    items.push({ label: t("intelligence.button"), icon: "eye", onSelect: () => openIntelligence(ctx, model, { name: entry().name, key: entry().key }) })
-    items.push({ label: t("menu.options"), icon: "sliders", disabled: busy(), onSelect: () => openOptions(ctx, model, entry()) })
+    items.push({ label: t("intelligence.button"), icon: "checklist", onSelect: () => openIntelligence(ctx, model, { name: entry().name, key: entry().key }) })
+    if (entry().kind === "npm") items.push({ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${entry().name}`) })
     if (ctx.desktop) items.push({ label: t("menu.reveal"), icon: "folder", onSelect: () => void ctx.desktop?.reveal(entry().file) })
-    if (!entry().self) {
-      items.push({ type: "separator" })
-      items.push({ label: t("menu.remove"), icon: "trash", disabled: busy(), onSelect: () => void confirmRemove() })
-    }
+    items.push({ type: "separator" })
+    if (entry().self) items.push({ label: t("self.menu"), icon: "circle-ban-sign", onSelect: () => openSelf(ctx, model, entry()) })
+    else items.push({ label: t("menu.remove"), icon: "trash", disabled: busy(), onSelect: () => void confirmRemove() })
     return items
   }
 
-  const configuredVersion = () => entry().configured || (entry().kind === "npm" ? entry().spec.slice(entry().name.length + 1) : "")
-  const inspect = () => entry().kind === "npm" ? openDetail(ctx, model, entry().name, entry()) :
-    openIntelligence(ctx, model, { name: entry().name, key: entry().key })
+  const version = () => entry().runtimeVersion && entry().runtimeVersion !== "local" ? entry().runtimeVersion : entry().installedVersion || entry().configured
+  const versionTitle = () => versionFacts(t, entry()).join(" · ") || undefined
+  const inspect = () => (entry().kind === "npm" ? openDetail(ctx, model, entry().name, entry()) : openIntelligence(ctx, model, { name: entry().name, key: entry().key }))
+
+  const tags = () => (
+    <>
+      <StatusTag ctx={ctx} entry={entry()} />
+      <Show when={entry().restartReason === "stale"}>
+        <Tag tone="info" title={t("tag.restart.title", { running: entry().runtimeVersion, installed: entry().installedVersion })}>{t("tag.restart")}</Tag>
+      </Show>
+      <Show when={version()}>
+        <Tag title={versionTitle()}>
+          <span class="oxm-mono">{version()}</span>
+        </Tag>
+      </Show>
+      <Show when={entry().kind !== "npm" || entry().pin !== "bare"}>
+        <Tag tone={entry().pin === "auto" ? "warn" : undefined} title={entry().spec}>{t(`pin.${entry().kind === "local" ? "local" : entry().pin}`)}</Tag>
+      </Show>
+      <Show when={entry().autoUpdate === "manager"}>
+        <Tag tone="info">{t("entry.auto.manager")}</Tag>
+      </Show>
+      <Show when={entry().scope}>
+        <Tag>{t("scope.project")}</Tag>
+      </Show>
+      <Show when={entry().self}>
+        <Tag tone="accent">{t("tag.self")}</Tag>
+      </Show>
+    </>
+  )
+
+  const actions = () => (
+    <div class="oxm-actions">
+      <Show when={latest() && entry().kind === "npm"}>
+        <ui.Button size="small" variant="neutral" icon="arrow-down-to-line" disabled={busy()} onClick={() => void confirmUpdate()}>
+          {t("entry.updateShort", { version: latest() })}
+        </ui.Button>
+      </Show>
+      <Show
+        when={!entry().self && entry().id}
+        fallback={
+          <Show when={!entry().self}>
+            <ui.Tooltip value={t("entry.noId")}>
+              <ui.Switch checked={!isDisabled(entry())} label={t("entry.enableName", { name: label() })} hideLabel disabled onChange={() => undefined} />
+            </ui.Tooltip>
+          </Show>
+        }
+      >
+        <ui.Switch checked={!isDisabled(entry())} label={t("entry.enableName", { name: label() })} hideLabel disabled={busy()} onChange={toggle} />
+      </Show>
+      <ui.Menu label={t("moreFor", { name: label() })} items={menu()} />
+    </div>
+  )
+
   return (
-    <article class="oxm-item">
-      <PluginIcon ctx={ctx} name={label()} />
+    <article class="oxm-item" role="listitem" data-status={entry().status}>
+      <PluginIcon ctx={ctx} model={model} name={entry().kind === "npm" ? entry().name : ""} version={entry().installedVersion} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
-        <button type="button" class="oxm-item-name" title={entry().spec} onClick={inspect}>{label()}</button>
-        <div class="oxm-facts">
-          <StatusPill ctx={ctx} entry={entry()} />
-          <span>{t(`pin.${entry().pin}`)} {configuredVersion()}</span>
-          <For each={versionFacts(t, entry())}>{fact => <span>{fact}</span>}</For>
-          <Show when={entry().autoUpdate !== "off"}><span>{t(`entry.auto.${entry().autoUpdate}`)}</span></Show>
+        <div class="oxm-item-head">
+          <button type="button" class="oxm-item-name" title={entry().spec} onClick={inspect}>
+            {label()}
+          </button>
+          <Show when={props.layout === "list"}>{tags()}</Show>
         </div>
-      </div>
-      <div class="oxm-actions">
-        <Show when={latest() && entry().kind === "npm"}>
-          <ui.Button size="small" variant="neutral" disabled={busy()} onClick={() => void confirmUpdate()}>
-            {t("entry.update", { version: latest() })}
-          </ui.Button>
+        <Show when={props.layout === "grid"}>
+          <div class="oxm-tags">{tags()}</div>
         </Show>
-        <Show
-          when={!entry().self && entry().id}
-          fallback={
-            <Show when={!entry().self}>
-              <ui.Tooltip value={t("entry.noId")}>
-                <ui.Switch checked={!isDisabled(entry())} label={t("entry.enable")} hideLabel disabled onChange={() => undefined} />
-              </ui.Tooltip>
-            </Show>
-          }
-        >
-          <ui.Switch checked={!isDisabled(entry())} label={t("entry.enable")} hideLabel disabled={busy()} onChange={toggle} />
+        <Show when={entry().status === "failed" && entry().error}>
+          <p class="oxm-item-error" title={entry().error}>{entry().error}</p>
         </Show>
-        <ui.Menu label={t("more")} items={menu()} />
+        <Show when={props.layout === "grid" || entry().kind !== "npm"}>
+          <p class="oxm-item-spec oxm-mono" title={entry().spec}>{entry().spec}</p>
+        </Show>
       </div>
+      {actions()}
     </article>
   )
 }
@@ -335,16 +446,18 @@ function versionFacts(t: Context["t"], entry: InstalledEntry): string[] {
   if (entry.kind !== "npm") return entry.installedVersion ? [t("entry.installed", { version: entry.installedVersion })] : []
   const loaded = entry.runtimeVersion
   const installed = entry.installedVersion
-  if (loaded && installed && loaded !== installed) return [t("entry.loaded", { version: loaded }), t("entry.installed", { version: installed })]
+  const facts = [entry.configured ? t("entry.configuredVersion", { version: entry.configured }) : t("entry.unpinned")]
+  if (loaded && installed && loaded !== installed) return [...facts, t("entry.loaded", { version: loaded }), t("entry.installed", { version: installed })]
   const version = loaded || installed
-  if (!version || version === entry.configured) return []
-  return [loaded ? t("entry.runs", { version }) : t("entry.installed", { version })]
+  if (version) facts.push(loaded ? t("entry.runs", { version }) : t("entry.installed", { version }))
+  return facts
 }
 
-function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; installed: (item: CatalogueItem) => boolean; locale: string }) {
+function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; installed: (item: CatalogueItem) => boolean }) {
   const { ctx, model } = props
   const ui = ctx.ui
   const t = ctx.t
+  const locale = () => ctx.locale.locale()
   const [query, setQuery] = createSignal("")
   const [debounced, setDebounced] = createSignal("")
   const prefs = props.prefs
@@ -356,7 +469,7 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
   const [sourcesReady, setSourcesReady] = createSignal(false)
   const [sourceError, setSourceError] = createSignal("")
   function chooseSource(value: string) {
-    prefs.update(p => {
+    prefs.update((p) => {
       p.source = value
       if (value !== "opendock" && value !== "all") {
         p.category = ""
@@ -403,14 +516,18 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
     }
   }
 
-  createEffect(on([sourcesReady, debounced, source, generation, category, sort], () => {
-    if (sourcesReady() && sources().some(s => s.enabled)) void search()
-  }))
-  onCleanup(() => { sequence++ })
+  createEffect(
+    on([sourcesReady, debounced, source, generation, category, sort], () => {
+      if (sourcesReady() && sources().some((s) => s.enabled)) void search()
+    }),
+  )
+  onCleanup(() => {
+    sequence++
+  })
   async function loadSources() {
     setSourceError("")
     try {
-      sourcesChanged(await model.bridge.sources() as unknown as SourceStatus[])
+      sourcesChanged((await model.bridge.sources()) as unknown as SourceStatus[])
       setSourcesReady(true)
     } catch (cause) {
       setSourceError(cause instanceof Error ? cause.message : String(cause))
@@ -420,7 +537,7 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
 
   function sourcesChanged(next: readonly SourceStatus[]) {
     setSources(next)
-    const enabled = next.filter(item => item.enabled)
+    const enabled = next.filter((item) => item.enabled)
     if (enabled.length === 0) {
       sequence++
       setResult(undefined)
@@ -450,97 +567,181 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
 
   const provenance = () => {
     const current = result()
-    if (!current) return ""
+    if (!current || searching() || error()) return ""
     const p = current.provenance
-    const when = relativeTime(p.fetchedAt, Date.now(), props.locale)
-    if (p.fallback) return t("discover.fallback", { error: p.error })
-    if (p.stale) return t("discover.stale", { when, error: p.error })
-    if (p.error) return t("discover.partial", { error: p.error })
-    return t("discover.from", { source: sourceLabel(p.source), when })
+    const when = relativeTime(p.fetchedAt, Date.now(), locale())
+    const shown = t("discover.shown", { shown: current.items.length, total: current.total })
+    if (p.fallback) return `${t("discover.fallback", { error: p.error })} · ${shown}`
+    if (p.stale) return `${t("discover.stale", { when, error: p.error })} · ${shown}`
+    if (p.error) return `${t("discover.partial", { error: p.error })} · ${shown}`
+    return `${t("discover.from", { source: sourceLabel(p.source), when })} · ${shown}`
   }
+  const warn = () => Boolean(result()?.provenance.fallback || result()?.provenance.stale || result()?.provenance.error)
 
   return (
-    <ui.SettingsSection title={t("search.entry")}>
-      <div class="oxm-toolbar">
+    <section class="oxm-section" aria-label={t("search.entry")}>
+      <SectionHead title={t("discover.heading")} detail={provenance()}>
+        <ui.Button size="small" variant="ghost" icon="globe" onClick={() => openSources(ctx, model, sourcesChanged)}>
+          {t("sources.button")}
+        </ui.Button>
+        <ui.Tooltip value={t("discover.refresh")}>
+          <ui.IconButton icon="refresh" size="small" label={t("discover.refresh")} busy={searching()} disabled={!sources().some((s) => s.enabled)} onClick={() => void search(true)} />
+        </ui.Tooltip>
+      </SectionHead>
+      <Show when={warn() && !searching()}>
+        <div class="oxm-banner" data-tone="warn">{provenance()}</div>
+      </Show>
+      <div class="oxm-filters">
         <ui.TextInput type="search" value={query()} onInput={setQuery} onSubmit={(value) => setDebounced(value)} label={t("discover.search")} placeholder={t("discover.search")} class="oxm-search" />
-        <ui.Select
-          label={t("discover.source")}
-          value={source()}
-          options={sourceOptions().length > 0 ? sourceOptions() : [{ value: "opendock", label: t("discover.source.opendock") }]}
-          onChange={chooseSource}
-        />
-        <ui.Select
-          label={t("discover.compat")}
-          value={generation()}
-          options={[
-            { value: "v2", label: t("discover.compat.v2") },
-            { value: "desktop", label: t("discover.compat.desktop") },
-            { value: "any", label: t("discover.compat.any") },
-          ]}
-          onChange={value => prefs.update(p => { p.generation = value })}
-        />
-        <Show when={!npmLike() && (category() || (result()?.categories.length ?? 0) > 0)}>
+        <div class="oxm-filter-group">
           <ui.Select
-            label={t("discover.category")}
-            value={category() || "*"}
-            options={[{ value: "*", label: t("discover.category.all") }, ...(result()?.categories ?? []).map((item) => ({ value: item.id, label: `${item.label} (${item.count})` }))]}
-            onChange={value => prefs.update(p => { p.category = value === "*" ? "" : value })}
+            label={t("discover.source")}
+            value={source()}
+            options={sourceOptions().length > 0 ? sourceOptions() : [{ value: "opendock", label: t("discover.source.opendock") }]}
+            onChange={chooseSource}
           />
-        </Show>
-        <ui.Select label={t("discover.sort")} value={sort()} options={sorts()} onChange={value => prefs.update(p => { p.sort = value })} />
-      </div>
-      <div class="oxm-catalogue-info">
-        <span class="oxm-muted" data-tone={result()?.provenance.fallback || result()?.provenance.stale || result()?.provenance.error ? "warn" : undefined}>
-          <Show when={result() && !searching() && !error()}>
-            {provenance()}
-            {" · "}
-            {t("discover.shown", { shown: result()!.items.length, total: result()!.total })}
+          <ui.Select
+            label={t("discover.compat")}
+            value={generation()}
+            options={[
+              { value: "v2", label: t("discover.compat.v2") },
+              { value: "desktop", label: t("discover.compat.desktop") },
+              { value: "any", label: t("discover.compat.any") },
+            ]}
+            onChange={(value) => prefs.update((p) => void (p.generation = value))}
+          />
+          <Show when={!npmLike() && (category() || (result()?.categories.length ?? 0) > 0)}>
+            <ui.Select
+              label={t("discover.category")}
+              value={category() || "*"}
+              options={[{ value: "*", label: t("discover.category.all") }, ...(result()?.categories ?? []).map((item) => ({ value: item.id, label: `${item.label} (${item.count})` }))]}
+              onChange={(value) => prefs.update((p) => void (p.category = value === "*" ? "" : value))}
+            />
           </Show>
-        </span>
-        <div class="oxm-actions">
-          <ui.Button size="small" variant="ghost" icon="globe" onClick={() => openSources(ctx, model, sourcesChanged)}>
-            {t("sources.button")}
-          </ui.Button>
-          <ui.Button size="small" variant="ghost" busy={searching()} disabled={!sources().some(s => s.enabled)} onClick={() => void search(true)}>
-            {t("refresh")}
-          </ui.Button>
+          <ui.Select label={t("discover.sort")} value={sort()} options={sorts()} onChange={(value) => prefs.update((p) => void (p.sort = value))} placement="bottom-end" />
         </div>
       </div>
-      <Show when={!sourceError() && !error()} fallback={<StateMessage ctx={ctx} error text={sourceError() || t("discover.failed", { error: error() })} action={t("retry")} run={() => sourceError() ? void loadSources() : void search(true)} />}>
-        <Show when={!sourcesReady() || sources().some(s => s.enabled)} fallback={<StateMessage ctx={ctx} text={t("browse.noSources")} action={t("sources.button")} run={() => openSources(ctx, model, sourcesChanged)} />}>
-          <Show when={result() && !searching()} fallback={<StateMessage ctx={ctx} busy text={t("loading")} />}>
-            <Show when={result()!.items.length} fallback={<StateMessage ctx={ctx} text={t("discover.empty")} action={t("browse.reset")} run={() => {
-              setQuery(""); setDebounced(""); prefs.update(p => { p.category = ""; p.generation = "any" })
-            }} />}>
-              <div class="oxm-results" data-layout={prefs.value.layout}>
-                <For each={result()!.items}>{item => <CatalogueRow ctx={ctx} model={model} item={item} installed={props.installed(item)} />}</For>
-              </div>
+      <Show
+        when={!sourceError() && !error()}
+        fallback={<StateMessage ctx={ctx} error text={sourceError() || t("discover.failed", { error: error() })} action={t("retry")} run={() => (sourceError() ? void loadSources() : void search(true))} />}
+      >
+        <Show
+          when={!sourcesReady() || sources().some((s) => s.enabled)}
+          fallback={<StateMessage ctx={ctx} text={t("browse.noSources")} action={t("sources.button")} run={() => openSources(ctx, model, sourcesChanged)} />}
+        >
+          <Show when={result() && !searching()} fallback={<StateMessage ctx={ctx} busy text={t("discover.loading")} />}>
+            <Show
+              when={result()!.items.length}
+              fallback={
+                <StateMessage
+                  ctx={ctx}
+                  text={t("discover.empty")}
+                  action={t("browse.reset")}
+                  run={() => {
+                    setQuery("")
+                    setDebounced("")
+                    prefs.update((p) => {
+                      p.category = ""
+                      p.generation = "any"
+                    })
+                  }}
+                />
+              }
+            >
+              <Results layout={prefs.value.layout}>
+                <For each={result()!.items}>{(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}</For>
+              </Results>
             </Show>
           </Show>
         </Show>
       </Show>
-    </ui.SettingsSection>
+    </section>
   )
 }
 
-function CatalogueRow(props: { ctx: Context; model: Model; item: CatalogueItem; installed: boolean }) {
+/** Generation as a short tag, with where the claim comes from in its tooltip. */
+function generationTag(t: Context["t"], item: CatalogueItem): { label: string; tone: string; title: string } | undefined {
+  if (item.generation === "unknown") return undefined
+  const fromCatalogue = (item.sources ?? [{ id: item.source }]).some((source) => source.id === "opendock")
+  const evidence = t(fromCatalogue ? "tag.gen.catalogue" : "tag.gen.declared", { value: t(`gen.${item.generation}`) })
+  const tone = item.generation === "v1" ? "warn" : item.generation === "both" ? "info" : "success"
+  return { label: t(`gen.${item.generation}`), tone, title: evidence }
+}
+
+function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueItem; installed: boolean; layout: Layout }) {
   const { ctx, model } = props
+  const ui = ctx.ui
   const t = ctx.t
+  const locale = () => ctx.locale.locale()
   const item = () => props.item
-  const inspect = () => item().git ? openGitInstall(ctx, model, item()) :
-    openDetail(ctx, model, item().name, model.state()?.entries.find(entry => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
-  return <article class="oxm-item">
-    <PluginIcon ctx={ctx} name={item().name} />
-    <div class="oxm-item-body">
-      <button type="button" class="oxm-item-name" title={item().name} onClick={inspect}>{item().title || item().name}</button>
-      <Show when={item().description}><p class="oxm-desc">{item().description}</p></Show>
-      <div class="oxm-facts">
-        <Show when={item().version}><span>{item().version}</span></Show>
-        <Show when={item().categoryLabel}><span data-category={categoryTone(item())}>{item().categoryLabel}</span></Show>
-        <span data-warning={item().generation === "v1"}>{t("browse.declared", { value: t("gen." + item().generation) })}</span>
-        <Show when={props.installed}><span>{t("discover.installed")}</span></Show>
-        <Show when={onlyAdded(item())}><span>{t("discover.listedBy", { sources: listedBy(item()) })}</span></Show>
+  const inspect = () =>
+    item().git
+      ? openGitInstall(ctx, model, item())
+      : openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
+  const gen = () => generationTag(t, item())
+  const stats = () => {
+    const parts: string[] = []
+    if (item().downloadsMonth !== undefined) parts.push(t("stat.downloads", { count: compactNumber(item().downloadsMonth!, locale()) }))
+    if (item().stars) parts.push(t("stat.stars", { count: compactNumber(item().stars!, locale()) }))
+    if (item().version) parts.push(`v${item().version!.replace(/^v/, "")}`)
+    return parts
+  }
+  const tags = () => (
+    <>
+      <Show when={gen()}>{(tag) => <Tag tone={tag().tone} title={tag().title}>{tag().label}</Tag>}</Show>
+      <Show when={item().desktop}>
+        <Tag tone="accent" title={t("tag.desktop.title")}>{t("tag.desktop")}</Tag>
+      </Show>
+      <Show when={item().health !== "unknown"}>
+        <Tag tone={item().health === "ok" ? "success" : item().health === "warn" ? "warn" : "danger"} title={t("tag.health.title")}>
+          {t(`health.${item().health}`)}
+        </Tag>
+      </Show>
+      <Show when={item().git}>
+        <Tag tone="info">{t("sources.kind.git")}</Tag>
+      </Show>
+      <Show when={props.installed}>
+        <Tag tone="success">
+          <props.ctx.ui.Icon name="check-small" size="small" />
+          {t("discover.installed")}
+        </Tag>
+      </Show>
+    </>
+  )
+  return (
+    <article class="oxm-item" role="listitem">
+      <PluginIcon ctx={ctx} model={model} name={item().git ? "" : item().name} category={categoryOf(item())} size={props.layout === "grid" ? "large" : "small"} />
+      <div class="oxm-item-body">
+        <div class="oxm-item-head">
+          <button type="button" class="oxm-item-name" title={item().name} onClick={inspect}>
+            {item().title || item().name}
+          </button>
+          <Show when={props.layout === "list"}>{tags()}</Show>
+        </div>
+        <Show when={item().description}>
+          <p class="oxm-desc">{item().description}</p>
+        </Show>
+        <Show when={props.layout === "grid"}>
+          <div class="oxm-tags">{tags()}</div>
+        </Show>
+        <div class="oxm-meta-line">
+          <Show when={item().categoryLabel}>
+            <span class="oxm-category" data-tone={categoryTone(item())}>{item().categoryLabel}</span>
+          </Show>
+          <For each={stats()}>{(stat) => <span>{stat}</span>}</For>
+          <Show when={item().title && item().title !== item().name && props.layout === "list"}>
+            <span class="oxm-mono">{item().name}</span>
+          </Show>
+          <Show when={onlyAdded(item())}>
+            <span data-tone="warn">{t("discover.listedBy", { sources: listedBy(item()) })}</span>
+          </Show>
+        </div>
       </div>
-    </div>
-  </article>
+      <div class="oxm-actions">
+        <ui.Button size="small" variant={props.installed ? "ghost" : "neutral"} onClick={inspect}>
+          {props.installed ? t("details") : item().git ? t("git.install") : t("discover.view")}
+        </ui.Button>
+      </div>
+    </article>
+  )
 }

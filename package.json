@@ -50,5 +50,41 @@
     "typescript": "^5.8.0",
     "vite": "7.3.7",
     "vite-plugin-solid": "2.11.10"
+  },
+  "opencode": {
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registry": {
+          "type": "string",
+          "title": "npm registry",
+          "format": "uri",
+          "pattern": "^https://",
+          "default": "https://registry.npmjs.org",
+          "description": "The registry used for versions, package details and npm search. Must be an https:// address."
+        },
+        "catalogueHours": {
+          "type": "integer",
+          "title": "Catalogue freshness (hours)",
+          "minimum": 1,
+          "maximum": 72,
+          "default": 6,
+          "description": "How long a catalogue or source answer is reused before it is read again. Refresh always reads again."
+        },
+        "icons": {
+          "type": "boolean",
+          "title": "Plugin icons",
+          "default": true,
+          "description": "Download the icon a plugin declares in its own package (opencode.icon or icon). Off shows category icons only and makes no image requests."
+        },
+        "idleUpdates": {
+          "type": "boolean",
+          "title": "Updates when idle",
+          "default": true,
+          "description": "Let plugins whose \"Update when idle\" switch is on update while no session runs. Off pauses every such update; the per-plugin switches are kept."
+        }
+      }
+    }
   }
 }

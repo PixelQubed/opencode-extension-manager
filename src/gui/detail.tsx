@@ -10,6 +10,7 @@ import { confirmChange } from "./confirm"
 import { openIntelligence } from "./intelligence"
 import { compactNumber, defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
+import { Markdown } from "./markdown"
 import { listedBy, onlyAdded } from "./sources"
 
 /** `item` is the catalogue row it was opened from, when there is one: it says which sources list the plugin. */
@@ -218,7 +219,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
               </div>
               <div class="oxm-readme">
                 <Show when={current().readme} fallback={<div class="oxm-empty">{t("detail.noReadme")}</div>}>
-                  <pre class="oxm-readme-text">{current().readme}</pre>
+                  <Markdown ctx={ctx} text={current().readme} repository={current().repository} />
                   <Show when={current().readmeTruncated}>
                     <div class="oxm-muted">{t("detail.readmeTruncated")}</div>
                   </Show>

@@ -66,13 +66,18 @@ const HOUR = 60 * 60 * 1000
 export class Catalogue {
   private records: Record<string, CacheRecord> | undefined
   private readonly inflight = new Map<string, Promise<Cached<unknown>>>()
-  private readonly fresh: number
+  private fresh: number
   private readonly keep: number
   private readonly max: number
   private readonly now: () => number
   private readonly fetchImpl: Fetch
   private readonly localFetch: Fetch
   private readonly reads = new Map<string, LastRead>()
+
+  /** How long an answer is served without asking again; changed live from the manager's own options. */
+  setFreshHours(hours: number): void {
+    if (Number.isFinite(hours) && hours >= 1 && hours <= 72) this.fresh = hours * HOUR
+  }
 
   constructor(
     private readonly opendock: OpenDockClient,

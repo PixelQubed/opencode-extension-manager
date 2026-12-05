@@ -18,6 +18,8 @@ export interface IdleUpdateDeps {
   readonly firstMs?: number
   readonly everyMs?: number
   readonly retryMs?: number
+  /** The owner's master switch (`idleUpdates` in the manager's own options); on unless switched off. */
+  readonly enabled?: () => boolean
 }
 
 export class IdleUpdater {
@@ -59,6 +61,7 @@ export class IdleUpdater {
   async run(): Promise<number> {
     const every = this.deps.everyMs ?? 6 * 60 * 60_000
     const retry = this.deps.retryMs ?? 15 * 60_000
+    if (this.deps.enabled && !this.deps.enabled()) return every
     const state = await this.deps.manager.state().catch(() => undefined)
     const chosen = state?.entries.filter((entry) => entry.autoUpdate === "manager" && entry.status === "active") ?? []
     if (chosen.length === 0) return every

@@ -71,8 +71,13 @@ export function isOpencodePlugin(pkg: { name?: string; keywords?: readonly strin
 export class NpmClient {
   constructor(
     private readonly fetchImpl: Fetch = fetch,
-    private readonly registry = NPM_REGISTRY,
+    private registry = NPM_REGISTRY,
   ) {}
+
+  /** Points later requests at another registry; changed live from the manager's own options. */
+  setRegistry(registry: string): void {
+    this.registry = registry.replace(/\/+$/, "")
+  }
 
   /** Free-text search, filtered to OpenCode plugins. npm's own monthly download count is used when present. */
   async search(query: string, limit = 50): Promise<{ total: number; items: CatalogueItem[] }> {
@@ -175,6 +180,18 @@ export class NpmClient {
       exports: body.exports,
       engines: body.engines as Record<string, string> | undefined,
     }
+  }
+
+  /**
+   * The icon a published version declares: `opencode.icon`, else the top-level `icon` field, as a path inside the
+   * package. Returns the exact version too, so the file is read from that version and nothing else.
+   */
+  async declaredIcon(name: string, version = ""): Promise<{ version: string; path: string }> {
+    const tag = version ? encodeURIComponent(version) : "latest"
+    const response = await request(SOURCE, `${this.registry}/${encodeName(name)}/${tag}`, { timeoutMs: 8_000 }, this.fetchImpl)
+    const body = (await readJson(SOURCE, response)) as Record<string, unknown>
+    const opencode = (body.opencode ?? {}) as Record<string, unknown>
+    return { version: str(body.version), path: str(opencode.icon) || str(body.icon) }
   }
 
   /** The `latest` dist-tag only, for update checks. */
