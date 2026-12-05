@@ -155,9 +155,9 @@ records the checks run against real, isolated OpenCode 2.4.4 and 2.4.5 servers a
 
 | Installed plugins | Plugin settings |
 | --- | --- |
-| ![Installed plugins in the grid view](docs/screenshots/installed.png) | ![DCP settings dialog with an overridden value](docs/screenshots/settings.png) |
+| ![Installed plugins in the grid view](docs/screenshots/installed.jpg) | ![The manager's own settings, generated from its declared options schema](docs/screenshots/settings.jpg) |
 | **Discover** | **Light theme** |
-| ![Discover tab with OpenDock results](docs/screenshots/discover.png) | ![Installed plugins in the light theme](docs/screenshots/installed-light.png) |
+| ![Discover tab with OpenDock results](docs/screenshots/discover.jpg) | ![Installed plugins in the light theme](docs/screenshots/installed-light.jpg) |
 
 ## Platforms
 
