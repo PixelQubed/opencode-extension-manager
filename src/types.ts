@@ -290,8 +290,9 @@ export interface OptionsInfo {
 
 /** One scope of a plugin's own settings file: global, or one project. Values arrive masked like options. */
 export interface SettingsScope {
-  /** "" for global, else the project directory. */
+  /** "" for global, `$OPENCODE_CONFIG_DIR` for the folder that variable names, else the project directory. */
   readonly scope: string
+  readonly layer: "global" | "configDir" | "project"
   readonly file: string
   readonly exists: boolean
   /** The project's `.opencode` folder is above the project, so other projects share this file. */
@@ -300,8 +301,15 @@ export interface SettingsScope {
   readonly secrets: number
   /** Why the file cannot be read as settings; a file that does not parse is never written. */
   readonly parseError: string
-  /** What this scope inherits when it sets nothing: the schema's defaults, then the global file for a project. */
+  /** What this scope inherits when it sets nothing: the schema's defaults, then the layers the plugin reads first. */
   readonly inherited: Json
+  /**
+   * Settings that files read after this one set again, so the value here may not be the one the plugin uses:
+   * `adds` when the later file adds to a list rather than replacing it. `pointer` "" means the whole file.
+   */
+  readonly overriddenBy: readonly { readonly pointer: string; readonly scope: string; readonly adds: boolean }[]
+  /** Scopes read after this one whose file does not parse, so what they override is unknown. */
+  readonly unreadable: readonly string[]
   readonly history: readonly { readonly at: number; readonly value: Json | undefined }[]
 }
 
@@ -316,6 +324,14 @@ export interface SettingsFile {
   readonly schema?: JsonSchema
   readonly schemaSource: string
   readonly schemaError: string
+  /**
+   * How sure the `OPENCODE_CONFIG_DIR` layer is, for a plugin that reads it: "" confirmed by the server (or not
+   * used); "window" taken from OpenCode Desktop's environment because the server could not be asked; "unknown" the
+   * server could not be asked and Desktop has none; "server" the server reads a folder Desktop does not know.
+   */
+  readonly folderNote: "" | "window" | "unknown" | "server"
+  /** That folder, when known. */
+  readonly configDir: string
   readonly scopes: readonly SettingsScope[]
 }
 

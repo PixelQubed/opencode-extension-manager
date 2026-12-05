@@ -5,7 +5,8 @@
  */
 const border = "var(--v2-border-border-muted, rgba(127, 127, 127, 0.2))"
 const muted = "var(--v2-text-text-muted, #8f8f8f)"
-const warn = "color-mix(in srgb, var(--v2-state-fg-warning) 70%, var(--v2-text-text-base))"
+// Warning text mixes in the body text colour so it keeps AA contrast on both light and dark backgrounds.
+const warn = "color-mix(in srgb, var(--v2-state-fg-warning) 55%, var(--v2-text-text-base))"
 const success = "color-mix(in srgb, var(--v2-state-fg-success) 80%, var(--v2-text-text-base))"
 const danger = "var(--v2-state-fg-danger, #e5484d)"
 const info = "var(--v2-state-fg-info, #3e9bf5)"

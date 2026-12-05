@@ -21,7 +21,7 @@ import { Manager as ManagerIpc } from "../contract"
 import { Intelligence } from "./intelligence"
 import { guardedFetch } from "./guarded-fetch"
 import { Cli } from "./cli"
-import { configDir } from "./config"
+import { configDir, defaultConfigDir } from "./config"
 import { IdleUpdater } from "./idle-update"
 import { Icons } from "./icons"
 import { type SelfSettings, readSelfSettings } from "./self-settings"
@@ -158,6 +158,8 @@ export function main(ctx: MainContext): void {
   const cli = new Cli(ctx.cli.command)
   const manager = new Manager({
     configDir: configDir(),
+    defaultConfigDir: defaultConfigDir(),
+    envConfigDir: process.env.OPENCODE_CONFIG_DIR ?? "",
     opencodeVersion: ctx.cli.version,
     cli,
     runtime,

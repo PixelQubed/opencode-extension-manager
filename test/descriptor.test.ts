@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { applyOverrides, covers, deepDefaults, deepMerge, parseDescriptor, schemaUrlProblem } from "../src/core/descriptor"
+import { applyOverrides, combineLayers, covers, deepDefaults, parseDescriptor, schemaUrlProblem, setPointers } from "../src/core/descriptor"
 import { applyChanges, changes, parseJsonc } from "../src/core/jsonc-edit"
 import { validate } from "../src/core/options"
 import { BUNDLED } from "../src/descriptors"
@@ -21,7 +21,12 @@ describe("descriptors", () => {
   test("the bundled DCP descriptor pins the verified schema and covers only 3.2.2", () => {
     const dcp = BUNDLED.map((raw) => parseDescriptor(raw).descriptor!).find((item) => item.package === "@tarquinen/opencode-dcp")!
     const target = dcp.targets[0]!
-    expect(target).toMatchObject({ kind: "file", names: ["dcp.jsonc", "dcp.json"], global: true, project: "nearest", applies: "restart" })
+    expect(target).toMatchObject({ kind: "file", names: ["dcp.jsonc", "dcp.json"], global: true, configDir: true, project: "nearest", applies: "restart" })
+    // DCP 3.2.2 mergeLayer: these lists are added together across files, the model limit maps replaced whole.
+    expect(target.kind === "file" && target.combine).toEqual({
+      "/commands/protectedTools": "union", "/compress/protectedTools": "union", "/strategies/deduplication/protectedTools": "union",
+      "/strategies/purgeErrors/protectedTools": "union", "/protectedFilePatterns": "union", "/compress/modelMaxLimits": "replace", "/compress/modelMinLimits": "replace",
+    })
     expect(target.schema).toEqual({
       url: "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/v3.2.2/dcp.schema.json",
       sha256: "8f6c726198215704fd478fdc896246d39dd8486119d247b2804a57961753cf27",
@@ -85,7 +90,32 @@ describe("descriptors", () => {
     const schema = { properties: { a: { default: 1 }, g: { properties: { b: { default: true }, c: { default: "x" } } } } }
     const defaults = deepDefaults(schema)
     expect(defaults).toEqual({ a: 1, g: { b: true, c: "x" } })
-    expect(deepMerge(defaults, { g: { c: "y" } })).toEqual({ a: 1, g: { b: true, c: "y" } })
+    expect(combineLayers(defaults, { g: { c: "y" } }, { merge: "deep", combine: {} })).toEqual({ a: 1, g: { b: true, c: "y" } })
+  })
+
+  test("layers combine as the plugin merges them, and the settings a file sets are listed as it overrides them", () => {
+    const rules = { merge: "deep" as const, combine: { "/tools": "union" as const, "/limits": "replace" as const } }
+    const earlier = { debug: false, tools: ["a", "b"], limits: { x: 1, y: 2 }, nested: { k: 1, j: 2 } }
+    const later = { $schema: "s", tools: ["b", "c"], limits: { x: 5 }, nested: { k: 3 } }
+    expect(combineLayers(earlier, later, rules)).toEqual({ debug: false, tools: ["a", "b", "c"], limits: { x: 5 }, nested: { k: 3, j: 2 }, $schema: "s" })
+    expect(setPointers(later, rules)).toEqual([
+      { pointer: "/tools", adds: true },
+      { pointer: "/limits", adds: false },
+      { pointer: "/nested/k", adds: false },
+    ])
+    // A plugin that uses a later file alone: the whole file overrides.
+    expect(combineLayers(earlier, { debug: true }, { merge: "replace", combine: {} })).toEqual({ debug: true })
+    expect(setPointers({ debug: true }, { merge: "replace", combine: {} })).toEqual([{ pointer: "", adds: false }])
+  })
+
+  test("the layer flag and merge exceptions are validated", () => {
+    const target = (extra: Record<string, unknown>) => parseDescriptor({ ...base, targets: [{ ...base.targets[0], ...extra }] })
+    expect(target({ configDir: true, combine: { "/a/b": "union", "/c": "replace" } }).descriptor?.targets[0]).toMatchObject({ configDir: true, combine: { "/a/b": "union", "/c": "replace" } })
+    expect(target({}).descriptor?.targets[0]).toMatchObject({ configDir: false, combine: {} })
+    expect(target({ configDir: "yes" }).errors.join()).toContain("configDir must be true or false")
+    expect(target({ combine: { "a": "union" } }).errors.join()).toContain("must be a JSON pointer")
+    expect(target({ combine: { "/a": "append" } }).errors.join()).toContain("must be union or replace")
+    expect(target({ global: false, project: undefined, configDir: true }).errors).toEqual([])
   })
 
   test("a number-or-percentage alternative validates either shape", () => {

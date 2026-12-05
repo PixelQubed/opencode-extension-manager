@@ -225,7 +225,38 @@ of the three consumes OpenCode's inline `options`.
 
 Not covered: saving to a real project's `.opencode` folder in the Desktop (reads verified; writes unit-tested only);
 an `OPENCODE_CONFIG_DIR` layer; the "Read:" label on environment variables, added after the visual check; a narrow
-window, the Light theme and screen-reader speech for the settings dialog.
+window, the Light theme and screen-reader speech for the settings dialog. All but screen-reader speech were
+qualified in the [next section](#milestone-4-configuration-qualification).
+
+## Milestone 4 configuration qualification
+
+Continued from `2f4e047` on 5 December 2026 in the isolated `.qualification` profile: OpenCode 2.4.5 service (port
+28912) and Desktop 2.4.5, Bun 1.3.14, Windows 11 Pro 10.0.26200. The isolated service was started with
+`OPENCODE_CONFIG_DIR` pointing at `.qualification/configdir`, which held DCP 3.2.2, Token Usage 0.5.22, Antigravity
+ACP 0.2.2 and the manager. Owner acceptance is pending.
+
+| Check | Observed result |
+| --- | --- |
+| `OPENCODE_CONFIG_DIR` in OpenCode | `/api/config` listed only the variable's folder as the global layer. A plugin listed only in the default folder's `opencode.json` was not loaded; one listed only in the variable's folder was. The service also read its port and password there, so a copy of the isolated `service.json` was needed to avoid the live port. The variable replaces the global folder; it does not add a layer. |
+| `OPENCODE_CONFIG_DIR` in DCP 3.2.2 | Code read (`lib/config.ts`): the default folder is always read, then the variable's folder, then the nearest `.opencode`. Scalars are replaced, five list settings are unioned and the two model-limit maps are replaced whole. The bundled descriptor now states this with `configDir` and `combine`. |
+| Discovery | The dialog showed the server-reported folder as the "OPENCODE_CONFIG_DIR folder" scope, between Global and the projects. Unit tests cover the four discovery cases (server and Desktop agree; server only; server unreachable with and without Desktop's variable), saving to that scope, and refusing an unknown one. |
+| Overridden values | With `pruneNotification` set differently in the global and variable files, the Global scope showed a banner ("files read after it set 2 of them again") and an "Overridden" tag naming the `OPENCODE_CONFIG_DIR` folder. `commands.protectedTools` read "adds to this list" rather than overridden. After the project save below the banner counted 3, and Debug named Project disp-a, "used in that project". |
+| Project save (disposable project) | The `disp-a` scope (a `git init` folder under `.qualification/projects`) showed the inherited `detailed` and `["qual_tool"]` values from the two earlier layers. Saving `debug: true` in the Desktop created `.opencode/dcp.jsonc` with only `$schema` and `debug`, showed the restart banner and "Restart pending"; Restart when idle with the server restart cleared both. DCP logged "DCP V2 initialized" only once the `disp-a` location loaded, as the global and variable files keep debug off. |
+| Rollback | Earlier values listed "Before the change …". Restoring the pre-save value through the form wrote `{ "$schema": … }` and kept the pointer; the other two files kept their modification times. After a relaunch DCP was active with no new log line. |
+| Antigravity ACP 0.2.2 | Installed from npm in the isolated profile with `AGY_BIN` pointing at a missing file, so the plugin's model refresh could not start the owner's `agy`. It loaded as active, no `agy` process ran, and its dialog showed the "nothing to configure in files" message, its own-controls note and the three environment variables (`GEMINI_API_KEY` as secret, each with its "Read:" label), with no JSON editor. |
+| Themes and narrow layout | The DCP dialog was checked in Light and Dark and in a window about 705 CSS px wide: it fitted, text wrapped, and maps, lists and number fields stayed usable. The warning tone was darkened (about 4.0:1 → 5.4:1 against the light surface); the dark theme was already high contrast. The profile's scheme was returned to System. |
+| History and secrets review | History stores masked values only. Two defects were found and fixed: the project scope's inherited values were combined before masking, so a secret from the global file reached the window; and a list under a secret key (`apiKeys: […]`) was not masked. Unit tests now assert neither value reaches the window. The history label "Saved …" described the value before the save, and now reads "Before the change …"; restoring an empty earlier value no longer drops `$schema`. |
+| Regression suite | TypeScript, 212 Bun tests with 779 assertions across 19 files, and the Vite build passed. |
+| Stable installation | The live service (PID 46416) and its config were not touched, and the M4 review profile's server (PID 3736) kept running throughout. The owner's Antigravity checkout was read only through `git show v0.2.2:…`. Only the disposable project's `.opencode` was written; the repository has no `.opencode` folder. |
+
+**Incident.** While the previous isolated service (started without `AGY_BIN`) was running, adding Antigravity to
+the config made it begin an npm install. The instance was stopped within seconds: only a partial `.staging` folder
+existed, no `agy` process had started and the log had no Antigravity lines. The folder was removed, and the restart
+script now always sets `AGY_BIN` to a missing path.
+
+Not covered: screen-reader speech; `OPENCODE_CONFIG_DIR` set for the server but not for Desktop, observed only in
+unit tests (the plugin list itself is then edited in the default folder, which the server does not read); plugins
+other than DCP that read `OPENCODE_CONFIG_DIR`, because no other bundled descriptor reads a file.
 
 ## Findings that shaped the design
 

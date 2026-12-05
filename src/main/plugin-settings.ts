@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto"
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises"
 import { dirname, join, parse as parsePath } from "node:path"
-import { type Descriptor, type FileTarget, type SchemaRef, applyOverrides, covers, parseDescriptor } from "../core/descriptor"
+import { CONFIG_DIR_SCOPE, type Descriptor, type FileTarget, type SchemaRef, applyOverrides, covers, parseDescriptor } from "../core/descriptor"
 import type { Fetch } from "../core/http"
 import type { JsonSchema } from "../core/options"
 import { BUNDLED } from "../descriptors"
@@ -141,7 +141,7 @@ export async function nearestFolder(start: string, name = ".opencode"): Promise<
 }
 
 export interface Location {
-  /** "" for global, else the project directory. */
+  /** "" for global, `CONFIG_DIR_SCOPE` for the `OPENCODE_CONFIG_DIR` folder, else the project directory. */
   readonly scope: string
   /** The file read, or the one a save creates. */
   readonly file: string
@@ -150,23 +150,34 @@ export interface Location {
   readonly shared: boolean
 }
 
+/** The folders a plugin's settings file can be in, outside projects. */
+export interface Folders {
+  /** OpenCode's default config folder, as the plugin computes it. */
+  readonly global: string
+  /** The folder the server's `OPENCODE_CONFIG_DIR` names; "" when it is not set or not known. */
+  readonly configDir: string
+}
+
 /** Where a file target lives for one scope, following the plugin's own lookup order. */
-export async function locate(target: FileTarget, configDir: string, project = ""): Promise<Location | undefined> {
+export async function locate(target: FileTarget, folders: Folders, scope = ""): Promise<Location | undefined> {
   let dir: string
   let shared = false
-  if (!project) {
+  if (scope === "") {
     if (!target.global) return undefined
-    dir = configDir
+    dir = folders.global
+  } else if (scope === CONFIG_DIR_SCOPE) {
+    if (!target.configDir || !folders.configDir) return undefined
+    dir = folders.configDir
   } else {
     if (!target.project) return undefined
-    const own = join(project, ".opencode")
-    const nearest = target.project === "nearest" ? await nearestFolder(project) : undefined
+    const own = join(scope, ".opencode")
+    const nearest = target.project === "nearest" ? await nearestFolder(scope) : undefined
     dir = nearest ?? own
     shared = nearest !== undefined && nearest !== own
   }
   for (const name of target.names) {
     const file = join(dir, name)
-    if (await isFile(file)) return { scope: project, file, exists: true, shared }
+    if (await isFile(file)) return { scope, file, exists: true, shared }
   }
-  return { scope: project, file: join(dir, target.names[0]!), exists: false, shared }
+  return { scope, file: join(dir, target.names[0]!), exists: false, shared }
 }

@@ -9,7 +9,7 @@ import { deepDefaults } from "../core/descriptor"
 import { type Issue, type Json, type JsonSchema, MASK, mask, parseOptions, validate } from "../core/options"
 import { relativeTime } from "./format"
 import { fieldKind, hiddenProperty, pointer, same, withValue } from "./option-fields"
-import { Group } from "./schema-form"
+import { Group, type Override } from "./schema-form"
 
 export interface EditorProps {
   readonly ctx: Context
@@ -20,6 +20,8 @@ export interface EditorProps {
   readonly secrets: number
   readonly inherited?: Json
   readonly inheritsScope?: boolean
+  /** Settings that files read later set again, with where; the form marks them so they do not read as in effect. */
+  readonly overrides?: readonly Override[]
   readonly history: readonly { readonly at: number; readonly value: Json | undefined }[]
   /**
    * Whether settings the schema does not declare block a save. A plugin's own file may hold settings older or
@@ -85,6 +87,16 @@ export function Editor(props: EditorProps) {
     setDraft(text({ ...kept, ...base } as Json))
   }
 
+  /**
+   * Puts an earlier value in the draft. An earlier "nothing saved" keeps the `$schema` pointer, as Reset does;
+   * hidden values in it stay placeholders and are restored from the file on save.
+   */
+  function restore(earlier: Json | undefined) {
+    const pointers = Object.fromEntries(Object.entries(parsed().value ?? {}).filter(([key]) => key.startsWith("$")))
+    const value = earlier && typeof earlier === "object" && !Array.isArray(earlier) ? earlier : {}
+    setDraft(text({ ...pointers, ...value } as Json))
+  }
+
   /** Issues the form cannot place next to a field: undeclared settings, or anything under a JSON-only part. */
   const looseIssues = createMemo(() => {
     const placed = new Set<string>()
@@ -127,7 +139,7 @@ export function Editor(props: EditorProps) {
             placeholder={t("options.history")}
             value={undefined}
             options={props.history.map((item, index) => ({ value: String(index), label: t("options.history.item", { when: relativeTime(item.at, Date.now(), ctx.locale.locale()) }) }))}
-            onChange={(value) => setDraft(text(props.history[Number(value)]?.value ?? {}))}
+            onChange={(value) => restore(props.history[Number(value)]?.value)}
           />
         </Show>
         <span class="oxm-spacer" />
@@ -145,6 +157,7 @@ export function Editor(props: EditorProps) {
           saved={props.saved}
           inherited={props.inherited ?? defaults()}
           inheritsScope={props.inheritsScope}
+          overrides={props.overrides}
           issues={issues()}
           set={set}
         />

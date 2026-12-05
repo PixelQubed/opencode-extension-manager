@@ -31,10 +31,12 @@ A descriptor that states the plugin has no settings (`none`) shows that message 
 
 DCP specifics that the descriptor encodes:
 
-- **Layers.** DCP reads the global folder, then `$OPENCODE_CONFIG_DIR`, then the nearest `.opencode` folder at or
-  above the project. Each layer deep-merges over the previous one, and protected-tool lists are added to DCP's
-  built-in lists. The manager edits the global and project layers. It does not edit an `OPENCODE_CONFIG_DIR` layer.
-  If that variable is set, a value there can override what the form shows.
+- **Layers.** DCP reads `$XDG_CONFIG_HOME/opencode` (or `~/.config/opencode`) whether or not
+  `OPENCODE_CONFIG_DIR` is set, then `$OPENCODE_CONFIG_DIR` when it is set, then the nearest `.opencode` folder at or
+  above the project. Each layer deep-merges over the previous one. Scalars are replaced; the four protected-tool
+  lists and `protectedFilePatterns` are unioned; `compress.modelMaxLimits` and `compress.modelMinLimits` are
+  replaced whole. The descriptor states this with `configDir` and `combine` (below), and the manager edits all
+  three layers.
 - **Overrides.** DCP's code requires `turnProtection.turns` and `strategies.purgeErrors.turns` to be at least 1,
   which its published schema does not say. Two protected-tool descriptions name the built-in lists.
   `showUpdateToasts` is still accepted but unused: it is shown only when a file sets it.
@@ -52,14 +54,48 @@ DCP specifics that the descriptor encodes:
   below the last property, including below its trailing comment. The result is re-parsed before an atomic write.
 - **Refusals.** A save is refused if the file changed since the dialog read it, if the file does not parse, if the
   schema could not be verified, or if a value breaks a rule the plugin enforces.
-- **Scopes.** The global file sits in OpenCode's config folder. Project files sit in the `.opencode` folder of a
-  project the server reports; `nearest` follows the plugin's upward search. A file is created only by saving, with
-  the descriptor's `initial` content (for DCP, its `$schema`).
+- **Scopes.** The global file sits in the default config folder (`$XDG_CONFIG_HOME/opencode`, else
+  `~/.config/opencode`). A descriptor with `configDir` also gets an "OPENCODE_CONFIG_DIR folder" scope when that
+  folder is in use (see below). Project files sit in the `.opencode` folder of a project the server reports;
+  `nearest` follows the plugin's upward search. A file is created only by saving, with the descriptor's `initial`
+  content (for DCP, its `$schema`).
+- **Configured is not effective.** Scopes are read in the plugin's order. A value that a file read later sets again
+  is tagged "Overridden" with the file that wins, and a banner counts them, so a configured value is never shown as
+  the one in effect. A list the plugin unions is noted as "adds to this list" instead. A project file wins only in
+  its own project, and the note says so. A project scope shows the values it inherits from the global and
+  `OPENCODE_CONFIG_DIR` files, combined the way the plugin combines them. A file that exists but cannot be parsed is
+  named, because the manager cannot tell what it overrides.
 - **When changes apply.** The descriptor's `applies` value and note are shown above the form. A plugin that applies
   changes on restart is marked "Restart pending" after a save, and the page offers Restart when idle. Restarting
   the server stays opt-in, as for other restarts. The mark clears once the server has reconnected after the save.
-- **Rollback.** The last ten earlier values of each file and scope are kept. Restoring one is an ordinary save, with
-  the same minimal edit and refusals.
+- **Rollback.** Each save records the value from before the change, listed as "Before the change …" under Earlier
+  values. The last ten are kept per plugin, file and scope, in the Desktop's plugin storage. Restoring one puts it in
+  the draft; saving is an ordinary save, with the same preview, minimal edit and refusals. Restoring an earlier "no
+  settings" keeps the `$schema` pointer, as Reset to defaults does.
+- **Secrets.** Credential-like keys, `writeOnly` and `format: "password"` values are masked as `«hidden»` in the
+  window, in inherited values and in the history. A list under a secret key, or whose items are write-only, is
+  masked item by item. A masked value is restored from the file on save; a placeholder moved to another key is
+  refused. Values are shown only after Show hidden values, and they never appear in logs or validation messages.
+
+## `OPENCODE_CONFIG_DIR`
+
+In OpenCode 2.4.5, `OPENCODE_CONFIG_DIR` replaces the global config folder rather than adding a layer: the server
+reads `opencode.json` and `service.json` from it, and the default folder is no longer read (verified through
+`/api/config`). The manager therefore reads and edits the plugin list there when Desktop's environment sets it.
+
+Plugins may still read the default folder: DCP does. The manager learns the folder the server actually uses from
+`GET /api/config`, whose first directory entry is the server's global folder. When it differs from the default
+folder, it becomes the `OPENCODE_CONFIG_DIR` scope for descriptors with `configDir`. The dialog says which source it
+used:
+
+| Situation | Shown |
+| --- | --- |
+| The server reports a folder, and Desktop has the same variable | The folder, no note |
+| The server reports a folder Desktop's environment does not have | The folder, with a note that the server reported it |
+| The server cannot be asked; Desktop has the variable | Desktop's folder, with a note that the server may use another |
+| The server cannot be asked; Desktop has none | A note that an `OPENCODE_CONFIG_DIR` set for the server alone cannot be seen |
+
+The manager never reads a config document from that endpoint, only folder paths.
 
 ## Descriptor format (format 1)
 
@@ -81,7 +117,9 @@ A descriptor is JSON data. The manager reads it and never runs it.
       "names": ["dcp.jsonc", "dcp.json"],   // bare names, looked up in this order
       "global": true,
       "project": "nearest",          // "", "nearest" or "own"
+      "configDir": true,             // the plugin also reads $OPENCODE_CONFIG_DIR, between global and project
       "merge": "deep",               // or "replace"
+      "combine": { "/protectedFilePatterns": "union", "/compress/modelMaxLimits": "replace" },
       "schema": { "inline": { } } ,  // or { "file": "schema.json" } or { "url": "https://…", "sha256": "…" }
       "overrides": { "/turnProtection/turns": { "minimum": 1 } },
       "applies": "restart",          // "live", "reload" or "restart", as observed
@@ -98,8 +136,9 @@ A descriptor is JSON data. The manager reads it and never runs it.
 ### Security limits
 
 - **Files.** File names are bare names matching `[A-Za-z0-9][A-Za-z0-9._-]{0,63}.json(c)`. They cannot be paths. The
-  manager supplies the only folders a name is looked up in: the global config folder, and `.opencode` folders of
-  projects the server reports. A descriptor cannot point anywhere else on disk.
+  manager supplies the only folders a name is looked up in: the global config folder, the `OPENCODE_CONFIG_DIR`
+  folder (for `configDir`), and `.opencode` folders of projects the server reports. A descriptor cannot point
+  anywhere else on disk. `combine` keys must be JSON pointers and only change how layers are displayed.
 - **Schemas.** A `file` schema must stay inside the package. A `url` schema is allowed only in bundled descriptors,
   only over HTTPS, without credentials or a port, and only on `raw.githubusercontent.com`, `cdn.jsdelivr.net`,
   `json.schemastore.org` or `unpkg.com`. It must carry the SHA-256 of the exact bytes. Schemas are fetched without

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { parseDescriptor } from "../src/core/descriptor"
+import { CONFIG_DIR_SCOPE, parseDescriptor } from "../src/core/descriptor"
 import type { FileTarget } from "../src/core/descriptor"
 import { SchemaStore, descriptorFor, locate, sha256 } from "../src/main/plugin-settings"
 
@@ -14,32 +14,40 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-const target = (project: "" | "nearest" | "own"): FileTarget => ({
-  kind: "file", id: "x", label: "X", description: "", names: ["x.jsonc", "x.json"], global: true, project, merge: "deep", overrides: {}, applies: "restart", appliesNote: "", initial: {},
+const target = (project: "" | "nearest" | "own", configDir = false): FileTarget => ({
+  kind: "file", id: "x", label: "X", description: "", names: ["x.jsonc", "x.json"], global: true, configDir, project, merge: "deep", combine: {}, overrides: {}, applies: "restart", appliesNote: "", initial: {},
 })
+const folders = () => ({ global: dir, configDir: "" })
 
 describe("locating a settings file", () => {
   test("global: the first existing name, else the first name to create", async () => {
-    expect(await locate(target(""), dir)).toEqual({ scope: "", file: join(dir, "x.jsonc"), exists: false, shared: false })
+    expect(await locate(target(""), folders())).toEqual({ scope: "", file: join(dir, "x.jsonc"), exists: false, shared: false })
     await writeFile(join(dir, "x.json"), "{}")
-    expect(await locate(target(""), dir)).toMatchObject({ file: join(dir, "x.json"), exists: true })
-    expect(await locate(target(""), dir, join(dir, "p"))).toBeUndefined()
+    expect(await locate(target(""), folders())).toMatchObject({ file: join(dir, "x.json"), exists: true })
+    expect(await locate(target(""), folders(), join(dir, "p"))).toBeUndefined()
   })
 
   test("project, nearest: the closest .opencode folder at or above it, marked shared when above", async () => {
     const project = join(dir, "work", "app")
     await mkdir(project, { recursive: true })
     await mkdir(join(dir, "work", ".opencode"))
-    expect(await locate(target("nearest"), dir, project)).toEqual({ scope: project, file: join(dir, "work", ".opencode", "x.jsonc"), exists: false, shared: true })
+    expect(await locate(target("nearest"), folders(), project)).toEqual({ scope: project, file: join(dir, "work", ".opencode", "x.jsonc"), exists: false, shared: true })
     await mkdir(join(project, ".opencode"))
-    expect(await locate(target("nearest"), dir, project)).toMatchObject({ file: join(project, ".opencode", "x.jsonc"), shared: false })
+    expect(await locate(target("nearest"), folders(), project)).toMatchObject({ file: join(project, ".opencode", "x.jsonc"), shared: false })
   })
 
   test("project, own: only the project's own folder", async () => {
     const project = join(dir, "work", "app")
     await mkdir(join(dir, "work", ".opencode"), { recursive: true })
     await mkdir(project, { recursive: true })
-    expect(await locate(target("own"), dir, project)).toMatchObject({ file: join(project, ".opencode", "x.jsonc"), shared: false })
+    expect(await locate(target("own"), folders(), project)).toMatchObject({ file: join(project, ".opencode", "x.jsonc"), shared: false })
+  })
+  test("the OPENCODE_CONFIG_DIR layer: only for a target that reads it, and only when the folder is known", async () => {
+    const extra = join(dir, "extra")
+    await mkdir(extra)
+    expect(await locate(target("", true), { global: dir, configDir: extra }, CONFIG_DIR_SCOPE)).toEqual({ scope: CONFIG_DIR_SCOPE, file: join(extra, "x.jsonc"), exists: false, shared: false })
+    expect(await locate(target("", false), { global: dir, configDir: extra }, CONFIG_DIR_SCOPE)).toBeUndefined()
+    expect(await locate(target("", true), { global: dir, configDir: "" }, CONFIG_DIR_SCOPE)).toBeUndefined()
   })
 })
 

@@ -82,8 +82,9 @@ Edit them in **Plugin manager → ⋯ → Settings…** on the manager's own row
 OpenCode's inline options, a settings file of its own (global or per project), environment variables, or controls in
 the plugin's own interface. Descriptions come from the package itself or from descriptors verified against specific
 plugin versions (currently DCP 3.2.2, Token Usage 0.5.21–0.5.23 and Antigravity ACP 0.2.2). Saves keep comments,
-unknown settings and secrets, and the dialog says when a restart is needed. See
-[plugin configuration](docs/configuration.md).
+unknown settings and secrets, and the dialog says when a restart is needed. A value that another file read later
+(the `OPENCODE_CONFIG_DIR` folder or a project's) sets again is marked as overridden rather than shown as in effect.
+See [plugin configuration](docs/configuration.md).
 
 ### Turning the manager off or removing it
 

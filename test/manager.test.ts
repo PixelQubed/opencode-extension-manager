@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { CONFIG_DIR_SCOPE } from "../src/core/descriptor"
 import { evaluateRules, isControlSpec } from "../src/core/rules"
 import { parseSpec } from "../src/core/spec"
 import type { CliResult } from "../src/main/cli"
@@ -80,6 +81,12 @@ class FakeRuntime {
     this.updates.push(targets)
   }
   projectList: string[] = []
+  /** The configuration folders the fake server reports; undefined makes the call fail. */
+  configFolderList: string[] | undefined = undefined
+  async configFolders() {
+    if (!this.configFolderList) throw new Error("not reachable")
+    return this.configFolderList
+  }
   async projects() {
     return this.projectList.map((directory, index) => ({ id: `p${index}`, directory }))
   }
@@ -512,7 +519,9 @@ describe("plugin settings files", () => {
     expect(main.scopes.map((scope) => scope.scope)).toEqual(["", project])
     expect(main.scopes[0]).toMatchObject({ file: file(), exists: true, secrets: 1, value: { debug: false, token: "«hidden»", legacy: 1 } })
     expect(main.scopes[1]).toMatchObject({ file: join(project, ".opencode", "lp.jsonc"), exists: false, value: undefined })
-    expect(main.scopes[1]!.inherited).toMatchObject({ debug: false, token: "s3cr3t", limits: { turns: 4 } })
+    // A secret in the global file is inherited as hidden: it never reaches the window through a project scope.
+    expect(main.scopes[1]!.inherited).toMatchObject({ debug: false, token: "«hidden»", limits: { turns: 4 } })
+    expect(JSON.stringify(info)).not.toContain("s3cr3t")
   })
 
   test("a save changes only what was edited: comments, unknown settings and hidden values stay", async () => {
@@ -537,7 +546,7 @@ describe("plugin settings files", () => {
     const base = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!.value
     expect((await manager.setSettings(key, pluginDir, "main", "", { limits: { turns: 0 } }, base as never)).message).toContain("/limits/turns must be at least 1")
     expect((await manager.setSettings(key, pluginDir, "main", "", { debug: true }, { debug: true })).message).toContain("changed since the editor opened")
-    expect((await manager.setSettings(key, pluginDir, "main", join(dir, "elsewhere"), { debug: true }, null)).message).toContain("not one the server reports")
+    expect((await manager.setSettings(key, pluginDir, "main", join(dir, "elsewhere"), { debug: true }, null)).message).toContain("the server does not report it")
     expect(await readFile(file(), "utf8")).toBe(original)
     await writeFile(file(), "{ broken")
     expect((await manager.setSettings(key, pluginDir, "main", "", { debug: true }, null)).message).toContain("does not parse")
@@ -558,6 +567,69 @@ describe("plugin settings files", () => {
     // Clearing keeps the $schema line, so the plugin falls back to the global file and its defaults.
     expect((await manager.setSettings(key, pluginDir, "main", project, { $schema: "https://example.com/lp.schema.json" }, after.value as never)).ok).toBe(true)
     expect(JSON.parse(await readFile(created, "utf8"))).toEqual({ $schema: "https://example.com/lp.schema.json" })
+  })
+
+  test("the OPENCODE_CONFIG_DIR layer comes from the server, and values set again later are marked, not shown as used", async () => {
+    const project = join(dir, "proj")
+    const extra = join(dir, "extra")
+    await mkdir(project)
+    await mkdir(extra)
+    runtime.projectList = [project]
+    const layered = {
+      format: 1,
+      targets: [{
+        kind: "file", id: "main", label: "Main settings", names: ["lp.jsonc"], project: "nearest", configDir: true, applies: "restart",
+        combine: { "/tools": "union", "/limits": "replace" },
+        schema: { inline: { type: "object", properties: { debug: { type: "boolean", default: false }, tools: { type: "array", items: { type: "string" } }, limits: { type: "object", additionalProperties: { type: "number" } } } } },
+      }],
+    }
+    await writeFile(join(pluginDir, "package.json"), JSON.stringify({ name: "local-plugin", version: "0.1.0", opencode: { configuration: layered } }))
+    await writeFile(configPath(), JSON.stringify({ plugins: [pluginDir] }))
+    await writeFile(join(dir, "lp.jsonc"), JSON.stringify({ debug: false, tools: ["a"], limits: { x: 1, y: 2 } }))
+    await writeFile(join(extra, "lp.jsonc"), JSON.stringify({ debug: true, tools: ["b"], limits: { x: 5 } }))
+    const key = await keyOf(pluginDir)
+
+    // The server cannot be asked and Desktop has no OPENCODE_CONFIG_DIR: the layer is unknown, and said to be.
+    let main = (await manager.settings(key, pluginDir)).files[0]!
+    expect(main.folderNote).toBe("unknown")
+    expect(main.scopes.map((scope) => scope.scope)).toEqual(["", project])
+
+    // The server reads its default folder: no such layer, nothing to doubt.
+    runtime.configFolderList = [dir]
+    main = (await manager.settings(key, pluginDir)).files[0]!
+    expect(main.folderNote).toBe("")
+    expect(main.scopes.map((scope) => scope.layer)).toEqual(["global", "project"])
+
+    // The server reads another folder: that is OPENCODE_CONFIG_DIR, read after the global file and before projects.
+    runtime.configFolderList = [extra, join(project, ".opencode")]
+    main = (await manager.settings(key, pluginDir)).files[0]!
+    expect(main).toMatchObject({ folderNote: "server", configDir: extra })
+    expect(main.scopes.map((scope) => scope.scope)).toEqual(["", CONFIG_DIR_SCOPE, project])
+    const [global, env, own] = main.scopes
+    expect(global!.overriddenBy).toEqual([
+      { pointer: "/debug", scope: CONFIG_DIR_SCOPE, adds: false },
+      { pointer: "/tools", scope: CONFIG_DIR_SCOPE, adds: true },
+      { pointer: "/limits", scope: CONFIG_DIR_SCOPE, adds: false },
+    ])
+    expect(env!.inherited).toEqual({ debug: false, tools: ["a"], limits: { x: 1, y: 2 } })
+    // A project inherits both, with the list added to and the map replaced whole, as the plugin merges them.
+    expect(own!.inherited).toEqual({ debug: true, tools: ["a", "b"], limits: { x: 5 } })
+    expect(own!.overriddenBy).toEqual([])
+
+    // Saving there edits that folder's file only.
+    const saved = await manager.setSettings(key, pluginDir, "main", CONFIG_DIR_SCOPE, { debug: false, tools: ["b"], limits: { x: 5 } }, env!.value as never)
+    expect(saved.ok).toBe(true)
+    expect(JSON.parse(await readFile(join(extra, "lp.jsonc"), "utf8"))).toMatchObject({ debug: false })
+    expect(JSON.parse(await readFile(join(dir, "lp.jsonc"), "utf8"))).toMatchObject({ debug: false, tools: ["a"] })
+
+    // Desktop's own OPENCODE_CONFIG_DIR is used only while the server cannot be asked, and said to be unconfirmed.
+    runtime.configFolderList = undefined
+    const desktop = new Manager({ configDir: extra, defaultConfigDir: dir, envConfigDir: extra, opencodeVersion: "2.4.5", cli: cli as never, runtime: runtime as never, catalogue: {} as never, ids: { get: () => ids, set: () => undefined }, cache })
+    const viaWindow = (await desktop.settings(key, pluginDir)).files[0]!
+    expect(viaWindow).toMatchObject({ folderNote: "window", configDir: extra })
+    // A scope the plugin does not read is refused.
+    runtime.configFolderList = [dir]
+    expect((await manager.setSettings(key, pluginDir, "main", CONFIG_DIR_SCOPE, { debug: true }, null)).message).toContain("does not read settings for that scope")
   })
 
   test("a plugin without a covering description gets no settings files", async () => {

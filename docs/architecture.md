@@ -117,6 +117,12 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     formatting, unknown keys and untouched secrets, refused on concurrent change, parse errors or rule violations;
     a restart-applied save marks the plugin "Restart pending" until the server reconnects. Details in
     [configuration](configuration.md).
+23. **`OPENCODE_CONFIG_DIR` is the global folder, and configured is not effective.** In OpenCode 2.4.5 the
+    variable replaces the default config folder, so `configDir()` returns it when set; the default folder is
+    still offered to plugins that read it, such as DCP. The folder the server uses comes from `/api/config` (folder
+    paths only), with Desktop's environment as the fallback and a note when the two cannot be matched. Scopes are
+    shown in the plugin's read order, and a value a later file sets again is marked with the file that wins, using
+    the descriptor's `combine` rules for lists and maps. Inherited values are masked before they are combined.
 
 ## IPC naming constraint
 
