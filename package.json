@@ -50,7 +50,6 @@
     "effect": "^4.1.0"
   },
   "dependencies": {
-    "@pixelqubed/opencode-extension-manager": "^0.2.0-rc.2",
     "jsonc-parser": "3.3.1"
   },
   "devDependencies": {
@@ -98,8 +97,5 @@
         }
       }
     }
-  },
-  "allowScripts": {
-    "@pixelqubed/opencode-extension-manager@0.2.0-rc.2": true
   }
 }
