@@ -258,6 +258,45 @@ Not covered: screen-reader speech; `OPENCODE_CONFIG_DIR` set for the server but 
 unit tests (the plugin list itself is then edited in the default folder, which the server does not read); plugins
 other than DCP that read `OPENCODE_CONFIG_DIR`, because no other bundled descriptor reads a file.
 
+## Milestone 5: release candidate 0.2.0-rc.1 (2026-12-05)
+
+Qualified on Windows 11 Pro 10.0.26200 x64 with OpenCode Desktop and CLI 2.4.5, Node 26.14.0, npm 11.21.3 and Bun
+1.3.14, in the isolated `.qualification` profile (service on port 28912). The candidate is commit `21ddb92` (package
+files) and tarball `pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz`, SHA-256
+`b2df6deef3a81462db26d64be3f1b864123f7f50b93d903aa34feaf6c476e598`, 59 files. Owner approval is pending.
+
+| Check | Observed result |
+| --- | --- |
+| npm name | `opencode-extension-manager` is taken (another maintainer's CLI, 0.1.3). The owner chose `@pixelqubed/opencode-extension-manager`, which is free. The runtime id stays `extension-manager`. Self-detection now uses the scoped name, so the other package can no longer be mistaken for the manager. |
+| Reproducible packaging | `node scripts/pack.mjs <commit>` packs `git archive` output with `npm pack --ignore-scripts`. Two packs of one commit gave identical bytes. `git archive` applied the packer's `core.autocrlf`, which would change the bytes on another machine. The script now forces committed line endings, and a fresh clone with `autocrlf=false` then produced the same SHA-256 as the checkout with `autocrlf=true` (`d588d491…` for `9d9a043`). The final tarball differs from that one only in `README.md`. |
+| Package contents | `src`, the prebuilt `dist/gui-experimental.cjs`, `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and `package.json`. Contents were checked for secrets, tokens and private keys (none) and for user paths (none). `npm publish --dry-run --tag next --access public` accepted the tarball. Nothing was published. |
+| Bundle licences | A source-map build listed one third-party package in the bundle, `jsonc-parser` 3.3.1 (MIT); its licence is now reproduced in the notices. `solid-js`, `effect`, `electron` and `@opencode/plugin` stay external. Both upstream repositories still report MIT. Rebuilding the bundle reproduced the committed file byte for byte. |
+| Standalone install | `install-local.mjs` installed 0.1.0 (`4bd12c2d`, the owner's live build) and the candidate into their own folders under `.qualification/installs`. It reads the package name from the tarball. No install scripts ran. |
+| Upgrade 0.1.0 → 0.2.0-rc.1 | Replacing the single config line and restarting: the server reported `extension-manager` active from the new folder. The Desktop showed **Plugin manager** with the manager at 0.2.0-rc.1, **Local** and **This manager**. The grid-view preference written earlier carried over. |
+| Rollback 0.2.0-rc.1 → 0.1.0 | Restoring the 0.1.0 line: active, and 0.1.0's **Extension manager** page rendered normally on Desktop storage the candidate had written. |
+| Removal | Through the real Manager: without confirmation it refused ("does not remove itself"). With the explicit confirmation it removed only the config line (config, runtime: succeeded). The server stopped listing `extension-manager`, and the install folder was kept. |
+| Final build | The repacked candidate (`b2df6dee`) loaded active and rendered in the Desktop. |
+| Git installation | The owner authorised a public test repository, [PixelQubed/oxm-git-test-plugin](https://github.com/PixelQubed/oxm-git-test-plugin) (a do-nothing V2 plugin, MIT). `installGit("github:PixelQubed/oxm-git-test-plugin#eb7b137…")` through the real Manager and CLI: command, config and runtime succeeded in 36.6 s. The Desktop showed it **Active**, with the commit and **Pinned**. Removal succeeded on all three stages, and the server no longer listed it. |
+| Secret history | The isolated, live and review profiles' Desktop storage (`drafts.sqlite`) was scanned from copies, without printing values. The isolated profile held 7 history entries with no secret-like keys. The live and review profiles hold no history entries. Nothing held an unmasked secret. The copies were deleted. |
+| Rollback and secrets | New unit tests restore an earlier value from history for both inline options and a settings file. The file kept the real secret (byte-identical to the original), and the history never held it. A secret removed or moved since the earlier value must be typed again (refused, nothing written). |
+| Security review | CLI arguments are validated before `opencode plugin add` (npm names and exact versions; Git specs limited to GitHub and GitLab). Links open only for `http(s)` addresses, and descriptor documentation only for `https`. The only runtime dependency is `jsonc-parser`. Network and README boundaries are as recorded for M3. |
+| OpenCode 2.4.5 | Every M5 run used the 2.4.5 CLI and Desktop. The package is typed against the 2.4.4 SDK, which the 2.4.5 host loads unchanged. |
+| Regression suite | TypeScript, 213 Bun tests and the Vite build passed. |
+| Stable installation | The live config was last modified 2026-12-04 23:33, hash `3ee3d2156659…` as recorded before M4. The live service (46416) and the review profile's service (3736) kept running. The live Desktop the owner reopened at 02:36 (PID 18172) was never matched by the isolation filter. |
+
+### Desktop closures investigated
+
+| When | What happened | Evidence | Cause |
+| --- | --- | --- | --- |
+| 00:46:36 | Every OpenCode Desktop closed; the live one restarted at 00:46:38 | The review profile's log shows "Install on explicit quitAndInstall", force-run-after | The review profile's Desktop installed a pending 2.4.5 update. All profiles share one per-user installation, so its installer closed every instance. Profile isolation does not isolate the shared binary or its updater. |
+| 00:47–02:00 | The live Desktop (started 00:46:38) closed | Its log ends at 00:47:21, and it was absent at 02:00:38; no crash report | Undetermined. No command in this work stopped it. The one forced stop in that period (02:01:52, PID 71492) came after it had gone, and was the isolated Desktop started at 02:00:21. A normal close also leaves no log line. |
+| 02:12–02:22 | The review profile's Desktop (16876) closed; its service (3736) kept running | Last log line 02:12:31; the next 10-minute updater check is missing; no crash report | Undetermined. Every stop in that window named an isolated root (64580, 67900). At 02:11:35, none of 16876's five children carried the isolated path. Windows Update was staging an OpenAI Codex app update at 02:14:54; Codex launched this Desktop through PowerShell, but that link was not shown. |
+
+Isolation was tightened: `iso-restart.ps1` now stops a Desktop only when **every** child process carries the exact
+`.qualification` path, and never the live or review services by PID. A dry run against the live Desktop matched
+none of its four children. Before starting an isolated Desktop, check that no profile has a pending update: its
+installer would close every Desktop.
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a
@@ -277,9 +316,10 @@ other than DCP that read `OPENCODE_CONFIG_DIR`, because no other bundled descrip
 - The isolated Desktop created an empty `Documents\Default Project` folder in the real Documents folder, because
   Windows known-folder paths ignore the environment overrides. It is removed after qualification.
 
-- Publishing to npm and installing the manager from npm.
+- Publishing to npm and installing the manager from npm (the tarball was accepted by `npm publish --dry-run`).
 - Replacing `opencode-plugin-market` or `opencode-plugin-hub` in the live configuration. That is the owner's
   decision.
-- Git-hosted plugin specs, which are covered by unit tests only.
+- Git-hosted plugin specs other than one public GitHub repository pinned to a commit (M5); GitLab and private
+  repositories are covered by unit tests only.
 - Non-Windows platforms and OpenCode versions other than 2.4.4 and 2.4.5.
 - The `zh` locale in the real Desktop.
