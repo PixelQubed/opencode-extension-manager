@@ -2,7 +2,9 @@
 node_modules/
 
 # Generated build output
-/dist/
+# The GUI bundle is committed and published as built; anything else under dist/ is local output.
+/dist/*
+!/dist/gui-experimental.cjs
 /build/
 /out/
 /release/

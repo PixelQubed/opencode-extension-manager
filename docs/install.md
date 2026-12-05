@@ -12,7 +12,7 @@ after any change to that entry. The background server reloads plugins by itself;
 ### A. From npm
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
+opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.2
 ```
 
 The CLI installs the package and writes the pinned entry. Always name the exact version: a release candidate is a
@@ -25,23 +25,23 @@ Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.s
 1. Check the hash. The two values must match:
 
    ```powershell
-   (Get-FileHash .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz -Algorithm SHA256).Hash.ToLower()
    ```
 
    ```powershell
-   Get-Content .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz.sha256
+   Get-Content .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz.sha256
    ```
 
 2. Install it into a folder of its own. With the source checked out, one command does this and never overwrites an
    existing folder:
 
    ```powershell
-   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz
+   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz
    ```
 
    Without the source, do the same by hand: create a folder such as
    `%LOCALAPPDATA%\opencode-extension-manager\0.2.0-rc.1`, copy the tarball into it, add a `package.json` containing
-   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz" } }`,
+   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz" } }`,
    and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This brings the peers
    (`@opencode/plugin`, `effect`) beside the plugin, as OpenCode's own installs do. No install scripts run.
 

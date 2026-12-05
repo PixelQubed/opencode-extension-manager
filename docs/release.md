@@ -1,90 +1,108 @@
-# Publishing 0.2.0-rc.1
+# Publishing 0.2.0-rc.2
 
-Nothing here has been run. Every step below needs the owner's approval, and the owner runs the steps that publish,
-push or change the live installation.
+Nothing here has been run against the registry. Publishing, pushing and merging each need the owner's approval.
 
 ## The candidate
 
 | Item | Value |
 | --- | --- |
 | Package | `@pixelqubed/opencode-extension-manager` |
-| Version | `0.2.0-rc.1` (pre-release; publish under the `next` tag, never `latest`) |
-| Source commit | `e7df0bb3fcff9ee2132de100da222aa7baf3d1e9` on `feat/extension-manager` (later commits change `docs/` only, which is not packaged) |
-| Tarball | `release/pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz`, 59 files, 252.6 kB |
-| SHA-256 | `dd8fcdd092cb00c8e2ba085e5907ac4c0e911f02a9a3eca42252ad08f8442de1` |
-| npm shasum | `e557053d73d0fa49c50141cf1b9b1dad4e3ed223` |
-| npm integrity | `sha512-I5S6JdmOMGNQq1b6lN97Kvp9Q2sKVJy6SM9RC4gue8TbMnNi/6CTP7POgOOZylsY5zV0y+XGWwwF17s+u0N6cQ==` |
-| Evidence | [Milestone 5 qualification](qualification.md#milestone-5-release-candidate-020-rc1-2026-12-05) |
+| Version | `0.2.0-rc.2` (pre-release; the workflow publishes it under `next`) |
+| Source commit | `4ca1e7499836b65740700aa8532b2d8c0d9c59ed` on `chore/rc2-release-qualification` (later commits change only `docs/` and the workflow, neither of which is packaged) |
+| Tarball | `pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz`, 59 files, 252.9 kB packed, 904.8 kB unpacked |
+| SHA-256 (local pack) | `6ded4aa4b5c4f3ff15c86abf041523f17e3a47247db5df36f8d9e41af550c427` |
+| npm shasum (local pack) | `536336156dd574d0eddecaec5ca37c2f020e0d87` |
+| npm integrity (local pack) | `sha512-+PBNcKw7CSG+CW4Je67f+i+BKPuMmuOk+Zren0OkU9jB6xD9XOh7lWDZujpnXP1A+ZD//CiPapsFxYOxS6ns3g==` |
+| Evidence | [rc.2 qualification](qualification.md#release-candidate-020-rc2-2026-12-05) |
 
-## Decide first
+The local values come from Windows (Node 26.14.0, npm 11.21.3). The workflow packs the same commit on Linux with
+Node 24 and npm 11.21.3. The file contents are identical, but gzip output can differ between Node builds, so the
+Linux tarball's hash is the one that is published. For this commit the two were identical. The qualify job prints it, and the publish job checks it.
 
-1. **Approve the candidate** as recorded above.
-2. **Repository.** The project has no Git remote. README images and links to `docs/` resolve on GitHub but not on
-   npm's page. To publish the repository first, create it, push the branch, and consider adding `repository` and
-   `homepage` to `package.json`. That changes the package, so pack again and re-check the hash.
-3. **The Git test repository** [PixelQubed/oxm-git-test-plugin](https://github.com/PixelQubed/oxm-git-test-plugin)
-   is public. Keep it for future Git-install checks, or delete it with `gh repo delete PixelQubed/oxm-git-test-plugin`.
+## How the workflow publishes
 
-## Publish (owner)
+`.github/workflows/publish.yml` runs only when dispatched by hand and has two jobs:
 
-1. Tag the source and rebuild the tarball from the tag. The hash must equal the SHA-256 above. If it differs, stop.
+| Job | Runs | Rights | Does |
+| --- | --- | --- | --- |
+| `qualify` | every dispatch, any branch | `contents: read` | `npm ci --ignore-scripts`, an esbuild binary check, `bun run check`, a check that the Linux build reproduces the committed `dist/` bundle byte for byte, `npm audit --omit=dev`, `scripts/pack.mjs`, `scripts/verify-pack.mjs` (inventory, manifest, optional expected SHA-256), and a check that the version is not on npm yet. Uploads the tarball. |
+| `publish` | only with **publish** ticked, only on `main` | `id-token: write` in the `npm-publish` environment | Downloads the qualified tarball, checks its SHA-256 against the qualify job's output, and runs `npm publish --tag next --access public --ignore-scripts`. It never checks out or runs repository code. |
+
+Trusted publishing is configured on npm for `PixelQubed/opencode-extension-manager`, workflow `publish.yml` and
+environment `npm-publish`. These names must not change.
+
+## Steps (owner)
+
+1. **Qualify on Linux, without publishing.** Push the branch and dispatch the workflow on it with **publish**
+   unticked:
 
    ```powershell
-   git tag v0.2.0-rc.1 e7df0bb3fcff9ee2132de100da222aa7baf3d1e9
+   git push -u origin chore/rc2-release-qualification
    ```
 
    ```powershell
-   node scripts/pack.mjs v0.2.0-rc.1
+   gh workflow run publish.yml --ref chore/rc2-release-qualification -f publish=false
    ```
 
-2. Confirm the account, which must be `pixelqubed`:
+   Every step of `qualify` must pass. Note the SHA-256 the run summary shows. If it fails, stop.
+
+   **Done** in run [47480804937](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47480804937)
+   on `0a89546`. Every qualify step passed, and the Linux SHA-256 equalled the local one,
+   `6ded4aa4b5c4f3ff15c86abf041523f17e3a47247db5df36f8d9e41af550c427`.
+
+2. **Merge into `main`** (review the branch first). A fast-forward keeps the qualified commits:
 
    ```powershell
-   npm whoami
+   git switch main
    ```
-
-3. Publish the exact tarball (npm asks for the second factor if the account has one):
 
    ```powershell
-   npm publish ./release/pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz --tag next --access public
+   git merge --ff-only chore/rc2-release-qualification
    ```
-
-   Keep the `./`: without it npm reads `release/…` as a GitHub repository.
-
-4. Check what the registry holds. The integrity must equal the value above:
 
    ```powershell
-   npm view @pixelqubed/opencode-extension-manager@0.2.0-rc.1 dist.integrity dist-tags
+   git push origin main
    ```
 
-5. Install it in the isolated profile, not the live one, and confirm it loads:
+3. **Publish** from `main`, giving the SHA-256 from step 1 so the run publishes only those exact bytes:
 
    ```powershell
-   pwsh -NoProfile -File .qualification\iso-env.ps1 .qualification\desktop\cli\2.4.5-x64\opencode-cli.exe plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
+   gh workflow run publish.yml --ref main -f publish=true -f sha256=<sha256 from step 1>
    ```
 
-If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-extension-manager@0.2.0-rc.1 "<reason>"`.
+   Approve the `npm-publish` environment if it asks.
+
+4. **Check the registry.** Allow a few minutes for processing:
+
+   ```powershell
+   npm view @pixelqubed/opencode-extension-manager@0.2.0-rc.2 dist.integrity dist-tags --prefer-online
+   ```
+
+   `next` must read `0.2.0-rc.2`. `latest` stays at `0.2.0-rc.1` (npm set it to the package's first version).
+   Move `latest` only when a stable release exists.
+
+5. **Tag the release:**
+
+   ```powershell
+   git tag v0.2.0-rc.2 <the main commit the workflow ran on>
+   ```
+
+   ```powershell
+   git push origin v0.2.0-rc.2
+   ```
+
+If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-extension-manager@0.2.0-rc.2 "<reason>"`.
 `npm unpublish` is possible only within 72 hours, and the version number can never be reused.
 
-## Upgrade the live installation (separate approval)
+## Upgrading the live installation (separate approval)
 
-The live config loads 0.1.0 from
-`file:///C:/Users/PixelQubed/AppData/Local/opencode-extension-manager/0.1.0-4bd12c2d/node_modules/opencode-extension-manager`.
+The procedure is the one qualified for rc.1, with the new version:
 
-1. Close OpenCode Desktop. Check that no Desktop profile has a pending update: its installer closes every Desktop.
-2. Either install the candidate standalone, which prints a new `file:///…` URL:
+1. Close OpenCode Desktop.
+2. Check that no Desktop profile has a pending update, because its installer closes every Desktop.
+3. Replace only the manager's line in `%USERPROFILE%\.config\opencode\opencode.json`, keeping a copy of the file.
+   The new line is `@pixelqubed/opencode-extension-manager@0.2.0-rc.2`, or the `file:///…` URL that
+   `scripts/install-local.mjs` prints.
+4. Start Desktop.
 
-   ```powershell
-   node scripts/install-local.mjs .\release\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz
-   ```
-
-   or use npm once published (`@pixelqubed/opencode-extension-manager@0.2.0-rc.1`).
-3. Replace only the manager's line in `%USERPROFILE%\.config\opencode\opencode.json` with the new entry, keeping a
-   copy of the file. Start Desktop and open **Settings → Plugin manager**.
-4. **Rollback:** put the 0.1.0 line back and restart Desktop. The 0.1.0 folder is kept. This path was qualified in
-   isolation in both directions.
-
-## Merge and push (separate approval)
-
-The work is on `feat/extension-manager`, committed locally only. Merging into `main`, pushing and publishing are
-each separate decisions.
+To roll back, put the previous line back and restart.

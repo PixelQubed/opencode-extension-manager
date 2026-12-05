@@ -297,6 +297,28 @@ Isolation was tightened: `iso-restart.ps1` now stops a Desktop only when **every
 none of its four children. Before starting an isolated Desktop, check that no profile has a pending update: its
 installer would close every Desktop.
 
+## Release candidate 0.2.0-rc.2 (2026-12-05)
+
+rc.1 was published on 5 December 2026 under `next`. Its registry integrity equalled the qualified tarball's. rc.2
+changes packaging and the release process only. It was qualified on Windows 11 x64 with Node 26.14.0, npm 11.21.3
+and Bun 1.3.14. The candidate is commit `4ca1e74`, and the local tarball's SHA-256 is
+`6ded4aa4b5c4f3ff15c86abf041523f17e3a47247db5df36f8d9e41af550c427` (59 files). Evidence established for rc.1 and
+unaffected by these changes is not repeated.
+
+| Check | Observed result |
+| --- | --- |
+| Manifest | The accidental self-dependency (`"@pixelqubed/opencode-extension-manager": "^0.2.0-rc.2"`) and its `allowScripts` approval were removed; neither was ever published. The lockfile dropped the nested copy of the package and re-marked as `dev` the 339 entries that had been reachable through it (no other entry changed). The production tree is `jsonc-parser` alone. |
+| SDK 2.4.5 | `@opencode/plugin` 2.4.5 changes nothing the manager uses. The `gui`, `gui/main`, `gui/vite` and root type declarations are identical to 2.4.4. The differences are a longer icon-name union, a session-domain type and an internal change to the promise tool adapter, none of which the manager calls. The dev pin moved to 2.4.5. The lockfile change is exactly six packages (`@opencode/ai`, `client`, `plugin`, `protocol`, `schema`, `util`, 2.4.4 → 2.4.5). The peer range stays `^2.4.4`. Typecheck passed, 213 tests passed (786 assertions), and the GUI bundle rebuilt byte for byte. |
+| Advisories | `npm audit --omit=dev`: 0. Full audit: 17 (3 critical, 1 high, 13 moderate), identical on 2.4.4 and 2.4.5. All come through `@opencode/util`, which pins `cross-spawn` 7.0.6, `pacote` 21.5.1, `@npmcli/arborist` 9.4.0, `glob` 13.0.5 and `minimatch` 10.2.5 exactly. Only an upstream release can clear them; no override was added. |
+| Runtime exposure | The server entry's static and dynamic import graph (bundled with Bun to list it) loads `@opencode/plugin` (root) and `@opencode/schema` only. It reaches none of `@opencode/util`, `cross-spawn`, `tar`, `pacote`, `glob` or `minimatch`. The GUI bundle contains no `@opencode/util` code; `@opencode/plugin/gui` is external and supplied by Desktop. The manager runs the OpenCode CLI with `child_process.spawn` without a shell. The cross-spawn advisories concern shell and batch-file argument handling, so they do not apply to that path. |
+| Host installation | OpenCode installs npm plugins with their peers into `<cache>/opencode/npm/<spec>/<id>/node_modules` (observed for every plugin in the isolated profile), and `install-local.mjs` does the same. `@opencode/plugin` 2.4.5 and `@opencode/util` with its pinned tree are therefore on disk beside every plugin, this one included, whichever SDK the manager was built with. They are present there but not loaded by the manager; the exposure belongs to the host's install model. |
+| Clean install | In a fresh clone, `npm ci --ignore-scripts` installed 293 packages from the lockfile without install scripts. esbuild 0.28.2 transformed TypeScript through its optional platform package, `bun run check` passed, the rebuilt bundle left the tree clean, and the production audit reported 0. |
+| Linux | `npm ci --os=linux --cpu=x64 --libc=glibc --ignore-scripts` from the lockfile installed `@esbuild/linux-x64` 0.28.2 (matching `esbuild`'s pinned optional dependency) and `@rollup/rollup-linux-x64-gnu`. The ELF esbuild binary ran on a Linux 6.18 x86_64 kernel (WSL2, Fedora 44) and transformed TypeScript. On GitHub (`ubuntu-latest`, Node 24.22.3, npm 11.21.3, Bun 1.3.14), the qualify job passed in runs [47480700259](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47480700259) (`cfab952`) and [47480804937](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47480804937) (`0a89546`). `npm ci` installed 292 packages and esbuild 0.28.2 ran as `linux x64`. 213 tests passed, the build reproduced the committed bundle byte for byte, and the production audit found 0. The Linux tarball's SHA-256 equalled the Windows one, `6ded4aa4…`, and the second run enforced it as the expected value. |
+| Workflow | `publish.yml` now has a `qualify` job (no publishing rights; `npm ci`, esbuild check, `bun run check`, a byte-for-byte bundle reproduction check, production audit, pack, inventory and manifest verification, and a not-yet-published check) and a `publish` job. The publish job runs only when asked, only on `main`, in `npm-publish`, and is the only job with `id-token: write`. It publishes the exact uploaded tarball after a SHA-256 check and runs no repository code. Both qualify-only runs skipped `publish`. The first run warned that `upload-artifact@v4` runs on the deprecated Node 20. The workflow now uses `upload-artifact@v7` and `download-artifact@v8` (Node 24; v8 enforces artifact digests), and the second run had no warnings. The publish job, its download step and the OIDC exchange run only when publishing. |
+| Artifact | `scripts/verify-pack.mjs` passed: 59 files, exactly `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `dist/gui-experimental.cjs` and 53 files under `src/`. The manifest is not private, has no self-dependency and no install scripts, and names the repository (required for provenance). It failed as intended on a wrong SHA-256 and on the 0.1.0 tarball. Packing the commit from the checkout and from a fresh clone gave the same SHA-256, and `npm publish --dry-run --tag next --access public` accepted it. |
+| Load | The tarball installed standalone in the isolated profile with peers `@opencode/plugin` 2.4.5 and `effect` 4.1.0 and no nested copy of itself. The server reported it active and as the manager itself. The live config's hash was unchanged. |
+| Ignore rule | `.gitignore` ignored all of `/dist/` while the shipped `dist/gui-experimental.cjs` is tracked, so a rebuilt bundle could not be staged normally. The rule now keeps that file visible. |
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a
@@ -316,10 +338,11 @@ installer would close every Desktop.
 - The isolated Desktop created an empty `Documents\Default Project` folder in the real Documents folder, because
   Windows known-folder paths ignore the environment overrides. It is removed after qualification.
 
-- Publishing to npm and installing the manager from npm (the tarball was accepted by `npm publish --dry-run`).
+- The publish job: the artifact download, the OIDC exchange, trusted publishing and provenance run only when
+  0.2.0-rc.2 is published. Installing the manager from npm with `opencode plugin add`.
 - Replacing `opencode-plugin-market` or `opencode-plugin-hub` in the live configuration. That is the owner's
   decision.
 - Git-hosted plugin specs other than one public GitHub repository pinned to a commit (M5); GitLab and private
   repositories are covered by unit tests only.
-- Non-Windows platforms and OpenCode versions other than 2.4.4 and 2.4.5.
+- Running the manager on non-Windows platforms, and OpenCode versions other than 2.4.4 and 2.4.5.
 - The `zh` locale in the real Desktop.

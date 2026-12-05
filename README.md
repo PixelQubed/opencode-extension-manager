@@ -50,7 +50,7 @@ Step-by-step instructions for every route, upgrades, rollback and removal are in
 ### From npm
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
+opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.2
 ```
 
 Restart OpenCode Desktop afterwards. The manager adds itself to the global config pinned to that exact version.
@@ -61,7 +61,7 @@ Each release ships `pixelqubed-opencode-extension-manager-<version>.tgz` with a 
 install it into its own folder with the peers OpenCode provides. With the source checked out:
 
 ```powershell
-node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz
+node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz
 ```
 
 The script prints a `file:///…` URL. Add it to `plugins` in the global `opencode.json` and restart Desktop. Each build

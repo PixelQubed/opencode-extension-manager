@@ -132,7 +132,7 @@ export class OpenDockClient {
       jsonrpc: "2.0",
       id,
       method: "initialize",
-      params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "opencode-extension-manager", version: "0.2.0-rc.1" } },
+      params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "opencode-extension-manager", version: "0.2.0-rc.2" } },
     })
     this.session = response.headers.get("mcp-session-id") ?? ""
     const message = await this.reply(response, id)
