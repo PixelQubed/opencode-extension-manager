@@ -1,22 +1,42 @@
 name: Publish to npm
 
+# Two jobs. "qualify" installs from the lockfile, checks, builds, packs and verifies the tarball on Linux, with no
+# publishing rights. "publish" runs only when asked, only on main, in the npm-publish environment, and is the only
+# job that can mint an OIDC token. It never checks out or runs repository code: it publishes the exact tarball the
+# qualify job verified, after checking its SHA-256.
+
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified tarball to npm (main only). Leave off to qualify without publishing.
+        type: boolean
+        default: false
+      sha256:
+        description: Optional. The approved tarball's SHA-256; the run fails if the Linux pack differs.
+        type: string
+        default: ''
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: npm-publish
+  group: npm-publish-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  NPM_VERSION: 11.21.3
+  BUN_VERSION: 1.3.14
+
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  qualify:
     runs-on: ubuntu-latest
-    environment: npm-publish
     timeout-minutes: 20
+    outputs:
+      tarball: ${{ steps.verify.outputs.tarball }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+      tag: ${{ steps.verify.outputs.tag }}
+      version: ${{ steps.verify.outputs.version }}
 
     steps:
       - name: Checkout
@@ -28,41 +48,110 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
       - name: Setup npm
-        run: npm install --global npm@11
+        run: npm install --global "npm@$NPM_VERSION"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
+          bun-version: ${{ env.BUN_VERSION }}
           no-cache: true
 
+      # Exactly the lockfile. No install scripts: esbuild and Rollup take their Linux binaries from the optional
+      # @esbuild/linux-x64 and @rollup/rollup-linux-x64-gnu packages the lockfile pins.
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check the esbuild binary
+        run: node -e "const e=require('esbuild');e.transformSync('let a: number = 1',{loader:'ts'});console.log('esbuild',e.version,process.platform,process.arch)"
 
       - name: Typecheck, test and build
         run: bun run check
 
-      - name: Package and publish
+      # The GUI bundle is committed and published as built; a Linux build must reproduce it byte for byte.
+      - name: Committed GUI bundle reproduced
+        run: git diff --exit-code --stat -- dist/
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=low
+
+      - name: Pack
+        run: node scripts/pack.mjs HEAD
+
+      - name: Verify the tarball
+        id: verify
         shell: bash
+        env:
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-
-          if [[ "$VERSION" == *-* ]]; then
-            TAG=next
-          else
-            TAG=latest
+          set -euo pipefail
+          TARBALL=$(ls release/*.tgz)
+          node scripts/verify-pack.mjs "$TARBALL" "$EXPECTED_SHA256" | tee "$RUNNER_TEMP/verify.txt"
+          SUMMARY=$(head -1 "$RUNNER_TEMP/verify.txt")
+          NAME=$(node -p "JSON.parse(process.argv[1]).name" "$SUMMARY")
+          VERSION=$(node -p "JSON.parse(process.argv[1]).version" "$SUMMARY")
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::$NAME@$VERSION is already on npm"
+            exit 1
           fi
+          {
+            echo "tarball=$(basename "$TARBALL")"
+            echo "sha256=$(node -p "JSON.parse(process.argv[1]).sha256" "$SUMMARY")"
+            echo "tag=$(node -p "JSON.parse(process.argv[1]).tag" "$SUMMARY")"
+            echo "version=$VERSION"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### $NAME@$VERSION"
+            echo '```'
+            cat "$RUNNER_TEMP/verify.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          npm pack --json --ignore-scripts > "$RUNNER_TEMP/pack.json"
+      - name: Upload the tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-tarball
+          path: release/*.tgz
+          if-no-files-found: error
+          retention-days: 30
 
-          TARBALL=$(node -p "require(process.argv[1])[0].filename" "$RUNNER_TEMP/pack.json")
+  publish:
+    needs: qualify
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
 
-          tar -tf "$TARBALL"
+    steps:
+      - name: Download the verified tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: release
 
-          npm publish "./$TARBALL" \
-            --access public \
-            --tag "$TAG" \
-            --ignore-scripts
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Setup npm
+        run: npm install --global "npm@$NPM_VERSION"
+
+      - name: Publish
+        shell: bash
+        env:
+          TARBALL: ${{ needs.qualify.outputs.tarball }}
+          SHA256: ${{ needs.qualify.outputs.sha256 }}
+          TAG: ${{ needs.qualify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          echo "$SHA256  release/$TARBALL" | sha256sum --check
+          npm publish "./release/$TARBALL" --access public --tag "$TAG" --ignore-scripts
