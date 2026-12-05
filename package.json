@@ -25,6 +25,14 @@
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PixelQubed/opencode-extension-manager.git"
+  },
+  "homepage": "https://github.com/PixelQubed/opencode-extension-manager#readme",
+  "bugs": {
+    "url": "https://github.com/PixelQubed/opencode-extension-manager/issues"
+  },
   "publishConfig": {
     "access": "public"
   },
