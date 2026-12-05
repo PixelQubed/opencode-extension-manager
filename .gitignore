@@ -1,9 +1,102 @@
+# Dependencies
 node_modules/
+
+# Generated build output
+/dist/
+/build/
+/out/
+/release/
+/releases/
+*.tsbuildinfo
+
+# Package artifacts
+*.tgz
+*.tar.gz
+*.zip
+*.sha256
+
+# Caches
+.cache/
+.npm/
+.bun/
+.vite/
+.turbo/
+.eslintcache
+.prettiercache
+
+# Testing and coverage
 coverage/
+.nyc_output/
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Logs and diagnostics
+logs/
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+bun-debug.log*
+*.heapsnapshot
+
+# Environment variables and credentials
 .env
 .env.*
+!.env.example
+!.env.template
+.npmrc.local
+*.pem
+*.key
+*.pfx
+*.p12
+secrets/
+credentials.json
+
+# Local configuration
+*.local.json
+*.local.jsonc
+*.local.yaml
+*.local.toml
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+*.swo
+*.orig
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# IDE and editor state
+.idea/
+.vs/
+.history/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+# Local worktrees
 /.worktrees/
+/.work/
+
+# Local qualification environments
 /.qualification/
-# dist/gui-experimental.cjs stays tracked: OpenCode loads the prebuilt GUI bundle without a build step.
-/release/
+/.qualification-artifacts/
+/.local/
+/.backups/
+/.recovery/
+
+# Personal agent configuration
+AGENTS.local.md
+CLAUDE.local.md
+/.opencode/local/
