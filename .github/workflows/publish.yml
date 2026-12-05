@@ -65,7 +65,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Check the esbuild binary
-        run: node -e "const e=require('esbuild');e.transformSync('let a: number = 1',{loader:'ts'});console.log('esbuild',e.version,process.platform,process.arch)"
+        run: |
+          node -e "const e=require('esbuild');e.transformSync('let a: number = 1',{loader:'ts'});console.log('esbuild',e.version,process.platform,process.arch)"
 
       - name: Typecheck, test and build
         run: bun run check
