@@ -74,7 +74,16 @@ opencode plugin add opencode-extension-manager@0.1.0
 | `icons` | `true` | Download the icon a plugin declares in its own package. Off shows category icons only and makes no image requests. |
 | `idleUpdates` | `true` | Let plugins whose "Update when idle" switch is on update while no session runs. Off pauses every such update. |
 
-Edit them in **Plugin manager → ⋯ → Options…** on the manager's own row. Changes apply at once, without a restart.
+Edit them in **Plugin manager → ⋯ → Settings…** on the manager's own row. Changes apply at once, without a restart.
+
+### Other plugins' settings
+
+**⋯ → Settings…** on any plugin shows where that plugin keeps its settings and offers a form when this is known:
+OpenCode's inline options, a settings file of its own (global or per project), environment variables, or controls in
+the plugin's own interface. Descriptions come from the package itself or from descriptors verified against specific
+plugin versions (currently DCP 3.2.2, Token Usage 0.5.21–0.5.23 and Antigravity ACP 0.2.2). Saves keep comments,
+unknown settings and secrets, and the dialog says when a restart is needed. See
+[plugin configuration](docs/configuration.md).
 
 ### Turning the manager off or removing it
 

@@ -109,6 +109,12 @@ function Banners(props: { ctx: Context; model: Model }) {
   const state = () => props.model.state()
   const stale = () => state()?.entries.filter((entry) => entry.restartReason === "stale") ?? []
   const terminal = () => state()?.entries.filter((entry) => entry.restartReason === "terminal") ?? []
+  const settings = () => state()?.entries.filter((entry) => entry.restartReason === "settings") ?? []
+  async function restartForSettings() {
+    // The server switch stays off until the owner turns it on, as for every restart; the banner says it is needed.
+    const choice = await confirmChange(props.ctx, { title: t("restart.title"), description: t("restart.description"), confirm: t("restart.confirm"), offerServer: true })
+    if (choice) await props.model.restart(true, "plugin settings", choice.server)
+  }
   const [hideTerminal, setHideTerminal] = createSignal("")
   const terminalKey = () => terminal().map((entry) => entry.key).join("|")
   return (
@@ -140,6 +146,14 @@ function Banners(props: { ctx: Context; model: Model }) {
         <div class="oxm-banner oxm-banner-row" data-tone="info">
           <span>{t("restart.stale", { list: stale().map((entry) => `${entry.name} ${entry.runtimeVersion} → ${entry.installedVersion}`).join(", ") })}</span>
           <ui.Button size="small" variant="neutral" onClick={() => void props.model.restart(true, "stale plugin")}>
+            {t("restart.whenIdle")}
+          </ui.Button>
+        </div>
+      </Show>
+      <Show when={settings().length > 0 && state()?.restart.state !== "waiting"}>
+        <div class="oxm-banner oxm-banner-row" data-tone="info">
+          <span>{t("restart.settings", { list: settings().map((entry) => entry.name).join(", ") })}</span>
+          <ui.Button size="small" variant="neutral" onClick={() => void restartForSettings()}>
             {t("restart.whenIdle")}
           </ui.Button>
         </div>
@@ -367,6 +381,9 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   const tags = () => (
     <>
       <StatusTag ctx={ctx} entry={entry()} />
+      <Show when={entry().restartReason === "settings"}>
+        <Tag tone="info" title={t("tag.restart.settings")}>{t("tag.restart")}</Tag>
+      </Show>
       <Show when={entry().restartReason === "stale"}>
         <Tag tone="info" title={t("tag.restart.title", { running: entry().runtimeVersion, installed: entry().installedVersion })}>{t("tag.restart")}</Tag>
       </Show>

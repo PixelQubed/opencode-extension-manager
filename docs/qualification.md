@@ -195,6 +195,38 @@ The owner's hands-on review of the M4 candidate did not pass visual acceptance. 
 
 Not covered: a narrow window below the host's settings width (the window could not be resized safely beside other open OpenCode windows; 200% zoom was used instead); an actual package icon in the app; screen-reader speech; Light-theme review of every dialog.
 
+## Milestone 4 configuration acceptance
+
+The owner kept M4 open because the options editor depended on plugins declaring an OpenCode options schema. The
+descriptor-based settings ([configuration](configuration.md)) were qualified on 5 December 2026 in the isolated
+`.qualification` profile (OpenCode 2.4.5 service on port 28912 and Desktop 2.4.5) against the development checkout based
+on `3d968f1`, with Bun 1.3.14 on Windows 11 Pro 10.0.26200. Owner acceptance is pending.
+
+**Investigation (installed versions, code first).** DCP 3.2.2 reads `dcp.jsonc`/`dcp.json` from the global config
+folder, `$OPENCODE_CONFIG_DIR` and the nearest `.opencode` folder above the project. It reads them once at setup and
+deep-merges them, and adds protected-tool lists to its built-ins. It enforces `turns >= 1`, which its schema omits.
+Token Usage 0.5.21–0.5.23 reads no options, file or environment. Antigravity ACP 0.2.2 reads no options or file,
+only `AGY_BIN`, `ANTIGRAVITY_ACP_AUTH_METHOD` and `GEMINI_API_KEY`; its session controls live in its own popover. None
+of the three consumes OpenCode's inline `options`.
+
+| Check | Observed result |
+| --- | --- |
+| Install and discovery | `@tarquinen/opencode-dcp@3.2.2` added through the isolated CLI loaded live and created its own `dcp.jsonc` with `$schema`. The bundled descriptor covered 3.2.2; the published schema was fetched, its SHA-256 matched the pin and it was cached (13,871 bytes, 14 settings). The global scope and the three projects the server reported were offered; project files were absent and shown as "not created yet". |
+| Form | Switches, dropdowns, numbers with limits, number-or-percentage fields, name/value maps, editable lists and nested groups rendered with DCP's descriptions and defaults. `$schema` and the unused `showUpdateToasts` were hidden until set. Token Usage showed only its "nothing to configure" message, with no JSON editor. |
+| Save and restart (headless, real Manager) | Setting `debug: true` and `compress.nudgeForce` wrote only those keys and marked DCP "Restart pending". No DCP log appeared within 30 s. After `opencode service restart`, "DCP V2 initialized" was logged within 1 s (01:59:33 UTC), so DCP needs a server restart, as the descriptor states. |
+| Rollback | Restoring the earlier value from history produced a byte-identical file (same SHA-256). After a restart with debug off, DCP was active and wrote no new log lines. |
+| Comments and formatting | A hand-written file with comments, trailing commas, four-space indentation and the legacy key kept all of them through an edit; DCP loaded it after the restart. Unit tests cover CRLF, new keys below a trailing comment, unknown keys and unchanged secrets. |
+| Save in the Desktop | A form save showed the restart banner and the "Restart pending" tag. Restart when idle with Also restart the server relaunched the Desktop, cleared both, and DCP logged a new start (02:03:00 UTC). Earlier values were listed; restoring one through the form brought back the commented file and the pending mark. |
+| Package-declared descriptor | A local package's own `opencode.configuration` produced a form for its file, with a live-apply notice, "not created yet", its own-controls note and an environment section marking the secret variable. |
+| Antigravity | Against the owner's checkout (read only, not loaded): 0.2.2, bundled descriptor covered, no file targets, three environment variables. Its dialog was not opened in the Desktop. |
+| Refusals | Unit tests: a stale base, a parse error, an invalid value, an unknown project, a moved file and a schema error each refuse without writing; descriptors with paths, remote schemas in a package, unpinned or non-allow-listed URLs, or overrides beyond the permitted keywords are invalid. |
+| Regression suite | TypeScript, 207 Bun tests with 742 assertions across 19 files, and the Vite build passed. |
+| Stable installation | The live service (PID 46416), the M4 review profile (server PID 3736, Desktop PID 16876) and the owner's Antigravity checkout were not touched. The isolated profile was restored afterwards: DCP and the test package were removed from its config and DCP's file deleted. |
+
+Not covered: saving to a real project's `.opencode` folder in the Desktop (reads verified; writes unit-tested only);
+an `OPENCODE_CONFIG_DIR` layer; the "Read:" label on environment variables, added after the visual check; a narrow
+window, the Light theme and screen-reader speech for the settings dialog.
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a

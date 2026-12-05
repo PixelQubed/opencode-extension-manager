@@ -186,7 +186,7 @@ export interface InstalledEntry {
    * - `stale`: a newer copy is installed than the server reports loaded, and nothing is updating it;
    * - `terminal`: changed here while terminal sessions may still run the code they started with (TUI plugins).
    */
-  readonly restartReason: "" | "stale" | "terminal"
+  readonly restartReason: "" | "stale" | "terminal" | "settings"
   /**
    * - `opencode`: the spec is `latest` or a range, so OpenCode itself updates it about every 24 hours;
    * - `manager`: the owner asked this manager to update it when no session is running;
@@ -286,6 +286,63 @@ export interface OptionsInfo {
   readonly history: readonly { readonly at: number; readonly options: Json | undefined }[]
   /** The plugin has a Desktop GUI, so the options it runs with can be confirmed from the server. */
   readonly gui: boolean
+}
+
+/** One scope of a plugin's own settings file: global, or one project. Values arrive masked like options. */
+export interface SettingsScope {
+  /** "" for global, else the project directory. */
+  readonly scope: string
+  readonly file: string
+  readonly exists: boolean
+  /** The project's `.opencode` folder is above the project, so other projects share this file. */
+  readonly shared: boolean
+  readonly value: Json | undefined
+  readonly secrets: number
+  /** Why the file cannot be read as settings; a file that does not parse is never written. */
+  readonly parseError: string
+  /** What this scope inherits when it sets nothing: the schema's defaults, then the global file for a project. */
+  readonly inherited: Json
+  readonly history: readonly { readonly at: number; readonly value: Json | undefined }[]
+}
+
+export interface SettingsFile {
+  readonly id: string
+  readonly label: string
+  readonly description: string
+  readonly names: readonly string[]
+  readonly merge: "deep" | "replace"
+  readonly applies: "live" | "reload" | "restart"
+  readonly appliesNote: string
+  readonly schema?: JsonSchema
+  readonly schemaSource: string
+  readonly schemaError: string
+  readonly scopes: readonly SettingsScope[]
+}
+
+/** Everything the manager knows about configuring one plugin. */
+export interface SettingsInfo {
+  readonly key: string
+  readonly spec: string
+  readonly name: string
+  readonly installedVersion: string
+  readonly descriptor: {
+    readonly source: "package" | "bundled" | ""
+    readonly versions: string
+    readonly verifiedVersion: string
+    readonly verifiedOn: string
+    readonly evidence: readonly string[]
+    readonly documentation: string
+    /** null when the installed version is unknown. */
+    readonly covered: boolean | null
+    readonly errors: readonly string[]
+  }
+  /** Why there is nothing to configure, when the descriptor says so. */
+  readonly none: string
+  readonly controls: string
+  readonly environment: readonly { readonly name: string; readonly description: string; readonly values: readonly string[]; readonly secret: boolean; readonly read: string }[]
+  /** The descriptor's inline-options target, when the plugin documents its options; null otherwise. */
+  readonly optionsTarget: { readonly label: string; readonly description: string; readonly applies: string; readonly appliesNote: string } | null
+  readonly files: readonly SettingsFile[]
 }
 
 /** What a version policy would write and run, before the owner confirms it. */

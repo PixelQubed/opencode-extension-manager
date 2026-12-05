@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "package": "opencode-antigravity-acp",
+  "versions": "0.2.2",
+  "verified": {
+    "version": "0.2.2",
+    "on": "2026-12-05",
+    "evidence": [
+      "src/index.ts and src/acp-client.ts of 0.2.2: no plugin options or settings file are read; resolveAgyBinary reads AGY_BIN, resolveAcpAuthMethod reads ANTIGRAVITY_ACP_AUTH_METHOD and GEMINI_API_KEY",
+      "README.md of 0.2.2, sections Authentication and ACP controls"
+    ]
+  },
+  "documentation": "https://github.com/system1970/opencode-antigravity-acp#readme",
+  "targets": [],
+  "none": "Antigravity ACP has no settings file and reads no plugin options. It is configured through the environment variables below and through its own controls.",
+  "controls": "Approval mode (Auto, Accept edits, Ask, Plan) and Code Mode or Pure ACP are chosen per session in the ACP popover beside the message box. /agy-reload refreshes the model list.",
+  "environment": [
+    {
+      "name": "AGY_BIN",
+      "description": "Full path to the agy executable, when it is not on PATH or in a usual install folder.",
+      "read": "Each time the plugin starts agy acp."
+    },
+    {
+      "name": "ANTIGRAVITY_ACP_AUTH_METHOD",
+      "description": "Forces the sign-in method. Without it, gemini-api-key is used when GEMINI_API_KEY is set, otherwise oauth-personal.",
+      "values": ["oauth-personal", "oauth-business", "gemini-api-key", "agent-platform"],
+      "read": "Each time the plugin starts agy acp."
+    },
+    {
+      "name": "GEMINI_API_KEY",
+      "description": "A Gemini Developer API key, used for the gemini-api-key method. It is removed from agy's environment for oauth-personal.",
+      "secret": true,
+      "read": "Each time the plugin starts agy acp."
+    }
+  ]
+}

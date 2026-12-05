@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "package": "@chenlongapps/opencode-token-usage",
+  "versions": ">=0.5.21 <=0.5.23",
+  "verified": {
+    "version": "0.5.23",
+    "on": "2026-12-05",
+    "evidence": [
+      "dist/index.js and dist/tui.js of the installed 0.5.21, 0.5.22 and 0.5.23 packages read neither plugin options, a settings file nor environment variables",
+      "README.md of 0.5.23 documents installation only; the TUI-only cli.json entry for remote sessions is a placement, not a setting"
+    ]
+  },
+  "documentation": "https://github.com/chenlongapps/opencode-token-usage#readme",
+  "targets": [],
+  "none": "Token Usage has no settings. It shows its panel in the session sidebar and its dialog through /token-usage, and reads no options, file or environment variable.",
+  "environment": []
+}

@@ -1,8 +1,29 @@
 import { describe, expect, test } from "bun:test"
-import { fieldKind, pointer, valueAt, withValue } from "../src/gui/option-fields"
+import { fieldKind, hiddenProperty, parseMixed, pointer, valueAt, withValue } from "../src/gui/option-fields"
 import manifest from "../package.json"
 import { readSelfSettings, SELF_DEFAULTS } from "../src/main/self-settings"
 import { validate, type JsonSchema } from "../src/core/options"
+
+describe("number-or-text fields, maps and hidden settings", () => {
+  const limit = { oneOf: [{ type: "number" }, { type: "string", pattern: "^\\d+%$" }] }
+  test("a number-or-percentage alternative is one text field that stores numbers as numbers", () => {
+    expect(fieldKind(limit)).toBe("mixed")
+    expect(parseMixed("120000")).toBe(120000)
+    expect(parseMixed(" 80% ")).toBe("80%")
+    expect(parseMixed("")).toBeUndefined()
+    expect(fieldKind({ oneOf: [{ type: "number" }, { type: "object" }] })).toBe("json")
+  })
+  test("an object of owner-chosen names to simple values is a map; with declared properties it is a group", () => {
+    expect(fieldKind({ type: "object", additionalProperties: limit })).toBe("map")
+    expect(fieldKind({ type: "object", additionalProperties: { type: "object" } })).toBe("json")
+    expect(fieldKind({ type: "array", items: limit })).toBe("list")
+  })
+  test("the $schema pointer and unset deprecated settings are left out of the form", () => {
+    expect(hiddenProperty("$schema", { type: "string" }, "x")).toBe(true)
+    expect(hiddenProperty("old", { type: "boolean", deprecated: true }, undefined)).toBe(true)
+    expect(hiddenProperty("old", { type: "boolean", deprecated: true }, true)).toBe(false)
+  })
+})
 
 describe("options form", () => {
   test("each schema gets the control it can edit faithfully", () => {
