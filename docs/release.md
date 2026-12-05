@@ -8,7 +8,7 @@ Nothing here has been run against the registry. Publishing, pushing and merging 
 | --- | --- |
 | Package | `@pixelqubed/opencode-extension-manager` |
 | Version | `0.2.0-rc.2` (pre-release; the workflow publishes it under `next`) |
-| Source commit | `4ca1e7499836b65740700aa8532b2d8c0d9c59ed` on `chore/rc2-release-qualification` (later commits change `docs/` only, which is not packaged) |
+| Source commit | `4ca1e7499836b65740700aa8532b2d8c0d9c59ed` on `chore/rc2-release-qualification` (later commits change only `docs/` and the workflow, neither of which is packaged) |
 | Tarball | `pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz`, 59 files, 252.9 kB packed, 904.8 kB unpacked |
 | SHA-256 (local pack) | `6ded4aa4b5c4f3ff15c86abf041523f17e3a47247db5df36f8d9e41af550c427` |
 | npm shasum (local pack) | `536336156dd574d0eddecaec5ca37c2f020e0d87` |
