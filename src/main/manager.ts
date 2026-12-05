@@ -41,7 +41,7 @@ import { type Folders, type FoundDescriptor, SchemaStore, descriptorFor, locate,
 import { type Runtime, type RuntimePlugin, matchRuntime, normalisePath } from "./runtime"
 
 export const SELF_ID = "extension-manager"
-export const SELF_PACKAGE = "opencode-extension-manager"
+export const SELF_PACKAGE = "@pixelqubed/opencode-extension-manager"
 
 export interface IdStore {
   get(): Readonly<Record<string, string>>

@@ -1,6 +1,6 @@
 # OpenCode Extension Manager
 
-An extension manager for OpenCode V2 Desktop (2.4.4 or later). It appears in **Settings → Plugin manager** and
+An extension manager for OpenCode V2 Desktop (2.4.4 or later; qualified on 2.4.5). It appears in **Settings → Plugin manager** and
 lets you:
 
 - discover plugins through OpenDock's catalogue or npm search, filtered by compatibility, category and sort order;
@@ -42,28 +42,36 @@ It brings together the best parts of
 ## Install
 
 The manager is a V2 plugin with a server part (`src/server.ts`, which only claims the `extension-manager` id) and a
-prebuilt Desktop GUI (`dist/gui-experimental.cjs`).
-
-### As a local plugin
-
-1. Clone the repository.
-2. Add its folder to your OpenCode config:
-
-   ```json
-   { "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
-   ```
-
-3. Restart OpenCode Desktop.
-
-The bundle is tracked in Git, so no build is needed to run it.
+prebuilt Desktop GUI (`dist/gui-experimental.cjs`). It is published as
+`@pixelqubed/opencode-extension-manager`; release candidates are pre-releases and are never installed by `latest`.
+Step-by-step instructions for every route, upgrades, rollback and removal are in the
+[installation guide](docs/install.md).
 
 ### From npm
 
-The package has not been published yet. Once it is, install it with:
+```powershell
+opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
+```
+
+Restart OpenCode Desktop afterwards. The manager adds itself to the global config pinned to that exact version.
+
+### From a release tarball (standalone)
+
+Each release ships `pixelqubed-opencode-extension-manager-<version>.tgz` with a `.sha256` file. Check the hash, then
+install it into its own folder with the peers OpenCode provides. With the source checked out:
 
 ```powershell
-opencode plugin add opencode-extension-manager@0.1.0
+node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.1.tgz
 ```
+
+The script prints a `file:///…` URL. Add it to `plugins` in the global `opencode.json` and restart Desktop. Each build
+gets its own folder, so an earlier one stays available for rollback. The [installation guide](docs/install.md) gives
+the same steps without the script.
+
+### From a checkout
+
+Add the repository folder to `plugins` (`"file:///C:/path/to/opencode-extension-manager"`) and restart Desktop. The
+bundle is tracked in Git, so no build is needed.
 
 ### Options
 
@@ -141,7 +149,24 @@ on real temporary configs) and `vite build`, which writes `dist/gui-experimental
 together with any GUI change.
 
 [docs/architecture.md](docs/architecture.md) describes the design. [docs/qualification.md](docs/qualification.md)
-records the checks run against a real, isolated OpenCode 2.4.4 server and Desktop.
+records the checks run against real, isolated OpenCode 2.4.4 and 2.4.5 servers and Desktops.
+
+## Screenshots
+
+| Installed plugins | Plugin settings |
+| --- | --- |
+| ![Installed plugins in the grid view](docs/screenshots/installed.png) | ![DCP settings dialog with an overridden value](docs/screenshots/settings.png) |
+| **Discover** | **Light theme** |
+| ![Discover tab with OpenDock results](docs/screenshots/discover.png) | ![Installed plugins in the light theme](docs/screenshots/installed-light.png) |
+
+## Platforms
+
+| Platform | OpenCode | Status |
+| --- | --- | --- |
+| Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.5 | Qualified (M4, M5) |
+| Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.4 | Qualified (M1–M3); not re-run for 0.2.0-rc.1 |
+| macOS, Linux | any | Not tested. The code has no Windows-only paths, but nothing has been run there. |
+| OpenCode 2.4.6 or later, or V1 (1.x) | — | Not tested; V1 is not supported. |
 
 ## Known limitations
 
@@ -153,7 +178,15 @@ records the checks run against a real, isolated OpenCode 2.4.4 server and Deskto
   runtime stage as unconfirmed.
 - Enable and disable need the plugin's runtime id. The manager records each id while the plugin is loaded. If a
   plugin has never loaded in the current configuration, its switch stays disabled with an explanation.
-- Tested on Windows with OpenCode 2.4.4 only.
+- Tested on Windows only (see Platforms). The Desktop GUI plugin API is experimental, so a newer OpenCode may change
+  it.
+- Rollback history keeps hidden values masked. Restoring an earlier value keeps each secret that is still in the file
+  at the same place; a secret that was removed or moved since must be typed again.
+- `OPENCODE_CONFIG_DIR` set for the server but not for Desktop: the plugin list is then edited in the default folder,
+  which the server does not read (covered by unit tests only).
+- Installing from Git accepts GitHub and GitLab only, and is qualified with a public GitHub repository pinned to a
+  commit. Private repositories depend on your Git credentials and are not tested.
+- Screen-reader speech has not been tested.
 
 ## Licence
 
