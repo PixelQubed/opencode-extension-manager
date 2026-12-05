@@ -18,8 +18,7 @@ Packaging and release-process changes only; the interface and behaviour are thos
 ### Fixed
 
 - The manifest no longer lists the package as a dependency of itself (added after 0.2.0-rc.1 and never published),
-  and an obsolete install-script approval for
-  it is gone.
+  and an obsolete install-script approval for it is gone.
 
 ## 0.2.0-rc.1 (release candidate, published 5 December 2026 under `next`)
 
