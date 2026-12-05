@@ -17,7 +17,7 @@ Nothing here has been run against the registry. Publishing, pushing and merging 
 
 The local values come from Windows (Node 26.14.0, npm 11.21.3). The workflow packs the same commit on Linux with
 Node 24 and npm 11.21.3. The file contents are identical, but gzip output can differ between Node builds, so the
-Linux tarball's hash is the one that is published. The qualify job prints it, and the publish job checks it.
+Linux tarball's hash is the one that is published. For this commit the two were identical. The qualify job prints it, and the publish job checks it.
 
 ## How the workflow publishes
 
@@ -44,8 +44,11 @@ environment `npm-publish`. These names must not change.
    gh workflow run publish.yml --ref chore/rc2-release-qualification -f publish=false
    ```
 
-   Every step of `qualify` must pass. Note the SHA-256 the run summary shows. This is the first Linux run and the
-   evidence that the Linux build and esbuild work. If it fails, stop.
+   Every step of `qualify` must pass. Note the SHA-256 the run summary shows. If it fails, stop.
+
+   **Done** in run [47480804937](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47480804937)
+   on `0a89546`. Every qualify step passed, and the Linux SHA-256 equalled the local one,
+   `6ded4aa4b5c4f3ff15c86abf041523f17e3a47247db5df36f8d9e41af550c427`.
 
 2. **Merge into `main`** (review the branch first). A fast-forward keeps the qualified commits:
 
