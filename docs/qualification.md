@@ -152,6 +152,25 @@ Candidate based on `c1db7b540dd146d42f9f2c6804131279e6c86c07`, Windows 11, Bun 1
 
 The M2 warning about unfiltered catalogue DNS and automatically rendered README images is superseded by the M3 changes. The address policy classifies standard IP ranges and pins the connection; it is not a substitute for network isolation against unusual public-address routing or tunnels. Public HTTPS redirects and proxies are deliberately unsupported. Existing local manifests require explicit opt-in. Metadata, archive responses, inferred features and alternatives remain untrusted or incomplete, and no Git plugin was installed. Non-Windows Desktop and other host versions have not been qualified.
 
+## Milestone 4 UI and usability
+
+Qualified on 5 December 2026 using Windows OpenCode Desktop and service 2.4.4, Bun 1.3.14 and the feature checkout based on `81ae735`. The acceptance profile had a private home, config, data directory and authenticated loopback service on port 28971. Its manager registration points to the checkout's tracked Desktop bundle. Owner visual acceptance is pending. See the [release roadmap](release-roadmap.md).
+
+| Check | Observed result |
+| --- | --- |
+| Navigation | Installed and Discover open separately. Native settings search selects the matching view while the manager is open. The built-in Extensions page retains its own navigation destination. |
+| Layout and themes | Native Light and Dark schemes rendered at 100% zoom. At 1282 × 802 the catalogue showed two grid columns. At 878 × 802 the toolbar wrapped. At 701 × 802 the host replaced the settings sidebar with a selector. At 470 × 802 the grid used one column and the detail and report controls wrapped inside their dialogs. Dimensions describe captured windows in logical pixels. |
+| Preferences | Changing to Appearance and back preserved Discover, Grid, npm, Desktop UI and Downloads. A fresh Desktop process reopened Discover with Grid, OpenDock, Any compatibility, Downloads and the Light scheme. Search text cleared on relaunch. |
+| Browsing and recovery | The Installed status filter isolated the failed fixture. Combining that filter with an unmatched query showed an empty state, and Clear filters restored the entries. Catalogue search changed the results. Loading appeared during catalogue, package and report requests. An invalid Git source showed a correction in the Sources dialog. |
+| Package information | At the narrow size, the DCP 3.2.2 dialog exposed version selection, declared compatibility, package statistics, inert README text and the report. Its report showed the package declaration, an unobserved runtime and the absence of an independent functionality test. Maintenance and ranked alternatives were accessible from the report header. |
+| Runtime and keyboard | The manager showed Active and its on-disk version. A local fixture with an invalid entry point showed Failed with its version. Its report classified the load failure and displayed the server evidence. The right arrow changed the report section and drew a visible focus ring. Escape dismissed the report and the configuration dialog. |
+| Conflict indicators | Two local review fixtures declared the same runtime identifier. Installed showed one active and one failed. The report named the duplicate identifier under Potential conflict, identified the second configured entry, and presented the inferred functional overlap separately. |
+| Status colours | The shared contrast checker passed 12 text/background pairs derived from the stock Light and Dark theme tokens. The lowest calculated ratio was 4.83:1. The light catalogue warning measured 5.64:1 after adjustment, up from 2.35:1. These calculations cover the sampled tokens and surfaces. |
+| Regression suite | TypeScript, 151 Bun tests with 504 assertions, and the Vite production build passed. Three browsing tests cover combined filters, sort order and source restoration. M1–M3 runtime and security qualification remains in the earlier sections. |
+| Stable installation | The live server and CLI config hashes matched their pre-M4 values (`3ee3d2156659…` and `32c0f25b46ff…`). The final test Desktop launched against the private service through the review launcher. |
+
+This qualification covers the stock OpenCode theme on Windows 2.4.4. Screen-reader speech, other operating systems, third-party themes and other host versions await separate qualification. Actual Git installation and release packaging remain M5 work.
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a
