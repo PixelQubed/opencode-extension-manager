@@ -8,7 +8,7 @@
  * The discover filters, the install confirmation and the one-at-a-time "update all" follow
  * lay-wang/opencode-plugin-market (MIT); see THIRD_PARTY_NOTICES.md.
  */
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
@@ -21,6 +21,7 @@ import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
 import { openSelf } from "./self"
+import { agoCoarse, signalTags, type SignalId } from "./signals"
 import { Windowed } from "./windowed"
 import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
 import { INSTALLED_FILTERS, filterCatalogue, filterInstalled, preferredSource } from "./filters"
@@ -808,11 +809,27 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
       ? openGitInstall(ctx, model, item())
       : openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
   const gen = () => generationTag(t, item())
+  // Deprecation, install scripts, archived and upkeep: asked per row, and only once the row is drawn (the list is windowed).
+  const [signals] = createResource(
+    () => (item().git ? undefined : item().name),
+    (name) => model.signals(name),
+  )
+  const published = () => signals()?.published || item().published
+  const flags = () => signalTags(signals(), Date.now())
+  const flagTitle = (id: SignalId) => {
+    const found = signals()
+    if (id === "deprecated") return t("tag.deprecated.title", { reason: found?.deprecated ?? "" })
+    if (id === "scripts") return t("tag.scripts.title", { scripts: (found?.installScripts ?? []).join(", ") })
+    if (id === "archived") return t("tag.archived.title")
+    return t("tag.stale.title", { when: agoCoarse(published(), Date.now(), locale()) })
+  }
   const stats = () => {
     const parts: string[] = []
     if (item().downloadsMonth !== undefined) parts.push(t("stat.downloads", { count: compactNumber(item().downloadsMonth!, locale()) }))
     if (item().stars) parts.push(t("stat.stars", { count: compactNumber(item().stars!, locale()) }))
     if (item().version) parts.push(`v${item().version!.replace(/^v/, "")}`)
+    const when = agoCoarse(published(), Date.now(), locale())
+    if (when) parts.push(t("stat.updated", { when }))
     return parts
   }
   const tags = () => (
@@ -826,6 +843,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
           {t(`health.${item().health}`)}
         </Tag>
       </Show>
+      <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagTitle(flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
       <Show when={item().git}>
         <Tag tone="info">{t("sources.kind.git")}</Tag>
       </Show>

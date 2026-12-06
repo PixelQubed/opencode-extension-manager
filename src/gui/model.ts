@@ -10,7 +10,7 @@ import { createSignal } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import { parseSpec } from "../core/spec"
 import { Manager } from "../contract"
-import type { ManagerState, Mutation, RestartStatus, UpdateCheck } from "../types"
+import type { ManagerState, Mutation, PluginSignals, RestartStatus, UpdateCheck } from "../types"
 import { stagesLine } from "./format"
 
 const bridgeOf = (ctx: Context) => ctx.main(Manager)
@@ -197,9 +197,24 @@ export function createModel(ctx: Context) {
     return pending.then((url) => url || undefined)
   }
 
+  /** Row signals by package name: asked once each, and "no signals" when the question fails. */
+  const signalsByName = new Map<string, Promise<PluginSignals | undefined>>()
+  function signals(name: string): Promise<PluginSignals | undefined> {
+    let pending = signalsByName.get(name)
+    if (!pending) {
+      pending = bridge.signals({ name }).then(
+        (answer) => answer as unknown as PluginSignals,
+        () => undefined,
+      )
+      signalsByName.set(name, pending)
+    }
+    return pending
+  }
+
   return {
     bridge,
     icon,
+    signals,
     state,
     error,
     loading,

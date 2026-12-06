@@ -348,3 +348,41 @@ describe("catalogue paging", () => {
     expect(await reach("v2")).toHaveLength(40)
   })
 })
+
+describe("catalogue signals", () => {
+  const registry = (body: Record<string, unknown> | undefined) =>
+    fakeFetch((url) => (url.endsWith("/opencode-risky/latest") && body ? json(body) : new Response("not found", { status: 404 })))
+  const dock = (plugin: Record<string, unknown> | undefined) => ({
+    async plugin() {
+      if (!plugin) throw new Error("not listed")
+      return { item: toItem(row("opencode-risky"))!, license: "MIT", deprecated: false, archived: false, owner: "", npm: "", repository: "", homepage: "", healthReasons: [], surfaces: [], recentVersions: [], readme: "", ...plugin }
+    },
+    async search() {
+      return { total: 0, items: [] }
+    },
+    async categories() {
+      return []
+    },
+  })
+
+  test("deprecation and install scripts come from npm; archived and the newest date from OpenDock", async () => {
+    const npm = registry({ version: "2.0.0", deprecated: "use opencode-safe", scripts: { postinstall: "node setup.js", test: "bun test", install: "  " } })
+    const catalogue = new Catalogue(dock({ archived: true, recentVersions: [{ version: "1.0.0", published: "2025-01-01T00:00:00Z" }, { version: "2.0.0", published: "2026-03-01T00:00:00Z" }] }) as never, new NpmClient(npm.impl as never, "https://npm.test"), memoryStore())
+    expect(await catalogue.signals("opencode-risky")).toEqual({ deprecated: "use opencode-safe", installScripts: ["postinstall"], published: "2026-03-01T00:00:00Z", archived: true })
+    // Answered from the cache the second time.
+    await catalogue.signals("opencode-risky")
+    expect(npm.calls).toHaveLength(1)
+  })
+
+  test("OpenDock's own deprecated flag is worded plainly when npm gives no message", async () => {
+    const catalogue = new Catalogue(dock({ deprecated: true }) as never, new NpmClient(registry({ version: "1.0.0" }).impl as never, "https://npm.test"), memoryStore())
+    expect((await catalogue.signals("opencode-risky")).deprecated).toContain("deprecated")
+  })
+
+  test("one source failing leaves its fields empty, and both failing is quiet", async () => {
+    const onlyNpm = new Catalogue(dock(undefined) as never, new NpmClient(registry({ version: "1.0.0", scripts: { preinstall: "x" } }).impl as never, "https://npm.test"), memoryStore())
+    expect(await onlyNpm.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: ["preinstall"], published: "", archived: false })
+    const neither = new Catalogue(dock(undefined) as never, new NpmClient(registry(undefined).impl as never, "https://npm.test"), memoryStore())
+    expect(await neither.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: [], published: "", archived: false })
+  })
+})

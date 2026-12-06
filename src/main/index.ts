@@ -15,6 +15,7 @@ import { Schema } from "effect"
 import { Catalogue, type CacheRecord, type CacheStore } from "../core/catalogue"
 import { NPM_REGISTRY, NpmClient } from "../core/npm"
 import { OpenDockClient, readAvatar } from "../core/opendock"
+import { isPackageName } from "../core/spec"
 import { type SourceConfig, addSource, pinGitSpec, removeSource, resolveCommit, updateSource, withBuiltins } from "../core/sources"
 import type { SearchInput, SourceEdited } from "../types"
 import { Manager as ManagerIpc } from "../contract"
@@ -282,5 +283,6 @@ export function main(ctx: MainContext): void {
       }),
     installGit: (input) => mutation("installGit", () => manager.installGit(input.spec)),
     icon: (input) => logged("icon", async () => (await icons.get(input.name, input.version)) || null),
+    signals: (input) => logged("signals", async () => json(isPackageName(input.name) ? await catalogue.signals(input.name) : { deprecated: "", installScripts: [], published: "", archived: false })),
   })
 }

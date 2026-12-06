@@ -94,6 +94,17 @@ export interface SearchResult {
   readonly bySource?: readonly SourceStatus[]
 }
 
+/** What a list row can say about a plugin beyond the catalogue's own data; every field is empty when unknown. */
+export interface PluginSignals {
+  /** The npm deprecation message, or OpenDock's own flag worded plainly. */
+  readonly deprecated: string
+  /** Install-time scripts the latest version runs (`preinstall`, `install`, `postinstall`). */
+  readonly installScripts: readonly string[]
+  /** When the newest version was published (ISO), as OpenDock lists it. */
+  readonly published: string
+  readonly archived: boolean
+}
+
 /** The answer to adding, editing or removing a source. */
 export interface SourceEdited {
   readonly ok: boolean

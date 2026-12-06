@@ -128,6 +128,16 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     paths only), with Desktop's environment as the fallback and a note when the two cannot be matched. Scopes are
     shown in the plugin's read order, and a value a later file sets again is marked with the file that wins, using
     the descriptor's `combine` rules for lists and maps. Inherited values are masked before they are combined.
+24. **Discover pages, windows and annotates its list.** Every source answers a page at a time (`offset`, 50 per
+    page, `hasMore`), each page read from the source's first result so a page repeats no earlier request (answers are
+    cached). npm pages through its ranking 250 raw results at a time; added sources are read whole; OpenDock, which
+    has no offset and caps a request at 50, is walked as slices by category, compatibility filter and sort, without
+    repeats, so it reaches more but not necessarily all (the list says so when it ends short). The window draws rows
+    in chunks of 12 and replaces far chunks with an empty box of their measured height (`windowed.tsx`), so a long
+    list keeps few rows on the page and requests icons and row signals only for rows about to be seen. Row signals
+    (`Catalogue.signals`: npm deprecation and install scripts, OpenDock archived and newest publication date) are
+    asked per drawn row, four at a time, from the caches the details dialog uses; unknown is never shown as a
+    problem.
 
 ## IPC naming constraint
 

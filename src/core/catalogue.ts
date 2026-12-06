@@ -10,9 +10,10 @@
  * - Added sources (manifests and repositories) are read whole, cached per source and address, and searched here.
  *   One source failing never hides the others: the merged view says which source failed and why.
  */
-import type { CatalogueItem, Category, PackageDetail, Provenance, SearchInput, SearchResult, SourceStatus } from "../types"
+import type { CatalogueItem, Category, PackageDetail, PluginSignals, Provenance, SearchInput, SearchResult, SourceStatus } from "../types"
 import { fromCatalogue, fromManifest, merge } from "./compat"
 import { type Fetch, SourceError, describe } from "./http"
+import { limiter } from "./limit"
 import { NPM_CHUNK, type NpmClient, type Packument } from "./npm"
 import type { OpenDockClient, OpenDockPlugin } from "./opendock"
 import { BUILTIN_SOURCES, type SourceConfig, type SourceListing, matches, mergeListings, readSource, checkSource } from "./sources"
@@ -94,6 +95,7 @@ export class Catalogue {
   private readonly fetchImpl: Fetch
   private readonly localFetch: Fetch
   private readonly reads = new Map<string, LastRead>()
+  private readonly signalSlot = limiter(4)
 
   /** How long an answer is served without asking again; changed live from the manager's own options. */
   setFreshHours(hours: number): void {
@@ -522,6 +524,29 @@ export class Catalogue {
       catalogue: Boolean(catalogue),
       error: "",
     }
+  }
+
+  /**
+   * What a list row can say about a plugin: deprecation and install scripts from npm's latest manifest, archived and
+   * the newest publication date from OpenDock. Each part is optional: one source failing leaves its fields empty, and
+   * the answers share the caches the details dialog uses. At most four lookups run at once.
+   */
+  async signals(name: string, refresh = false): Promise<PluginSignals> {
+    return this.signalSlot(async () => {
+      const [npm, dock] = await Promise.allSettled([
+        this.cached(`npm:safety:${name}`, 24 * HOUR, refresh, () => this.npm.safety(name)),
+        this.cached(`opendock:plugin:${name}`, this.fresh, refresh, () => this.opendock.plugin(name)),
+      ])
+      const safety = npm.status === "fulfilled" ? npm.value.value : undefined
+      const plugin = dock.status === "fulfilled" ? (dock.value.value as OpenDockPlugin) : undefined
+      const newest = (plugin?.recentVersions ?? []).map((version) => version.published).filter((date) => !Number.isNaN(Date.parse(date))).sort().at(-1)
+      return {
+        deprecated: safety?.deprecated || (plugin?.deprecated ? "OpenDock marks this plugin as deprecated." : ""),
+        installScripts: safety?.installScripts ?? [],
+        published: newest ?? "",
+        archived: plugin?.archived === true,
+      }
+    })
   }
 
   /** Latest npm version for an update check; cached briefly so a page refresh does not ask again. */

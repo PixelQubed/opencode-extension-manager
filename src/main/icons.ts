@@ -16,6 +16,7 @@ import { createHash } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join, posix } from "node:path"
 import type { Fetch } from "../core/http"
+import { limiter } from "../core/limit"
 import { isPackageName } from "../core/spec"
 
 export const MAX_ICON_BYTES = 256 * 1024
@@ -65,8 +66,7 @@ export interface IconDeps {
 export class Icons {
   private index: Record<string, Index[string]> | undefined
   private readonly inflight = new Map<string, Promise<string>>()
-  private active = 0
-  private readonly waiting: (() => void)[] = []
+  private readonly slot = limiter(CONCURRENT)
 
   constructor(private readonly deps: IconDeps) {}
 
@@ -110,18 +110,6 @@ export class Icons {
     const run = this.slot(() => this.resolve(name, version)).finally(() => this.inflight.delete(key))
     this.inflight.set(key, run)
     return run
-  }
-
-  /** Runs `job` once fewer than CONCURRENT lookups are running; the rest wait their turn in order. */
-  private async slot<T>(job: () => Promise<T>): Promise<T> {
-    if (this.active >= CONCURRENT) await new Promise<void>((resolve) => this.waiting.push(resolve))
-    this.active++
-    try {
-      return await job()
-    } finally {
-      this.active--
-      this.waiting.shift()?.()
-    }
   }
 
   /** The package's own icon, else OpenDock's avatar for it, else "". */

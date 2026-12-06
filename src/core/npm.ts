@@ -15,6 +15,8 @@ export const NPM_REGISTRY = "https://registry.npmjs.org"
 const SOURCE = "npm"
 const README_LIMIT = 40_000
 const PACKUMENT_LIMIT = 12 * 1024 * 1024
+/** The scripts npm runs when a registry package is installed. */
+const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"]
 /** The most results npm's search returns per request. */
 export const NPM_CHUNK = 250
 
@@ -199,6 +201,18 @@ export class NpmClient {
     const body = (await readJson(SOURCE, response)) as Record<string, unknown>
     const opencode = (body.opencode ?? {}) as Record<string, unknown>
     return { version: str(body.version), path: str(opencode.icon) || str(body.icon) }
+  }
+
+  /** What the latest version says about its own safety: a deprecation message and the scripts npm runs on install. */
+  async safety(name: string): Promise<{ version: string; deprecated: string; installScripts: string[] }> {
+    const response = await request(SOURCE, `${this.registry}/${encodeName(name)}/latest`, { timeoutMs: 8_000 }, this.fetchImpl)
+    const body = (await readJson(SOURCE, response)) as Record<string, unknown>
+    const scripts = (body.scripts && typeof body.scripts === "object" ? body.scripts : {}) as Record<string, unknown>
+    return {
+      version: str(body.version),
+      deprecated: str(body.deprecated),
+      installScripts: INSTALL_SCRIPTS.filter((script) => typeof scripts[script] === "string" && (scripts[script] as string).trim() !== ""),
+    }
   }
 
   /** The `latest` dist-tag only, for update checks. */

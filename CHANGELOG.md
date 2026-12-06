@@ -3,7 +3,19 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.7.0 (unreleased)
+## 0.8.0 (unreleased)
+
+Builds on 0.7.0: what a row says about a plugin's safety and upkeep.
+
+### Added
+
+- **Safety signals on each row.** Rows now show, when known: **Deprecated** (npm deprecation message, or OpenDock's
+  flag), **Archived**, **Install script** (the latest version runs `preinstall`, `install` or `postinstall`, with the
+  script names in the tooltip) and **Not updated** (newest version older than a year). The meta line gains
+  "updated 3 months ago". Signals are read per row, only once the row is drawn, four at a time, from the same caches
+  as the details dialog. A source that does not answer leaves its fields blank; unknown is never shown as a problem.
+
+## 0.7.0
 
 Builds on 0.6.0's windowed list: browsing OpenDock by category.
 
