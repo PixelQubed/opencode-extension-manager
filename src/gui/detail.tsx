@@ -227,8 +227,8 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
             <>
               <div class="oxm-detail-head" data-enter>
                 <div class="oxm-detail-row">
-                  <span class="oxm-mono oxm-muted">{current().name}</span>
-                  <Show when={entry()}>
+                  {/* The configured spec already names the package, so the bare name is shown only when it is not installed. */}
+                  <Show when={entry()} fallback={<span class="oxm-mono oxm-muted">{current().name}</span>}>
                     <span class="oxm-badge" data-tone="success">{t("detail.configuredAs", { spec: entry()!.spec })}</span>
                   </Show>
                   <span class="oxm-spacer" />

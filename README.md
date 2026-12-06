@@ -1,33 +1,65 @@
 # OpenCode Extension Manager
 
-An extension manager for OpenCode V2 Desktop (2.4.4 or later; qualified on 2.4.5). It appears in **Settings → Plugin manager** and
-lets you:
+A plugin manager for **OpenCode V2 Desktop** (2.4.4 or later; qualified on 2.4.5). It adds a **Plugin manager** page to
+Settings where you find, install, update and configure OpenCode plugins, and where nothing changes until you confirm it.
 
-- discover plugins through OpenDock's catalogue or npm search, filtered by compatibility, category and sort order;
-- read a package's details: per-version compatibility, health, links and its README;
-- install an exact version, change version, update, remove, and enable or disable a plugin;
-- see each configured plugin's actual runtime status (active, failed, disabled, missing or unknown);
-- open evidence-based compatibility and conflict reports, with possible alternatives ranked from available metadata.
+| Installed | Discover |
+| --- | --- |
+| ![Installed plugins in the grid view](docs/screenshots/installed.jpg) | ![Discover tab with OpenDock results](docs/screenshots/discover.jpg) |
 
-In **Settings → Plugin manager**, **Installed** shows the configured version or pin and the observed runtime status.
-**Discover** searches the selected catalogue. Both views share a list/grid preference. Open a plugin name for information,
-then **Plugin report** for compatibility, conflicts, maintenance and alternatives. Installed entries also have a report
-under **More actions**. Desktop remembers the view, filters, source and sort order in the current profile.
-**Export…** and **Import…** on the Installed tab save the configured plugins as a plugin set (specs and enabled state
-only, no settings or secrets) and install a set on another machine after you confirm.
+## What it does
+
+- **Discover** plugins through OpenDock's catalogue or npm search, with infinite scroll over a windowed list, category
+  chips, and filters for compatibility, source and installed state. Each card shows the plugin's name, description,
+  generation and health tags, category, monthly downloads, stars and when it was last updated.
+- **Read a plugin's details** in a dialog that grows out of the card you clicked: per-version compatibility, links,
+  maintainers, licence and the package's README, including its images.
+- **Install, change version, update, remove, enable and disable** plugins, each with a confirmation that names the exact
+  package and version, and each reporting what the command, the config and the runtime did.
+- **See each plugin's real status** (active, failed, disabled, missing or unknown), the version configured, the version
+  installed and the version loaded.
+- **Open reports** on compatibility, conflicts, maintenance and ranked alternatives, with the evidence and its limits.
+- **Set version policies** (exact pin, unpinned, `@latest`, range) with a preview of what OpenCode is expected to run,
+  and opt in to updates while no session is running, per plugin.
+- **Edit a plugin's settings** through a generated form for its inline options, or its own settings file where a
+  verified descriptor exists.
+- **Export and import** the configured plugins as a plugin set (specs and enabled state only, never settings or
+  secrets) and install a set on another machine after you confirm.
+- **Install from Git** (GitHub or GitLab, pinned to a commit) and add catalogue sources of your own.
+
+Grid is the default layout; list is one click away. Desktop remembers the layout, filters, source and sort order in the
+current profile. The interface is English with a partial Simplified Chinese catalogue, follows the light and dark
+themes, supports keyboard operation, and stops its animations under reduced motion.
+
+| Plugin details | Plugin settings |
+| --- | --- |
+| ![The details dialog](docs/screenshots/details.jpg) | ![The manager's own settings, generated from its declared options schema](docs/screenshots/settings.jpg) |
 
 It brings together the best parts of
 [lay-wang/opencode-plugin-market](https://github.com/lay-wang/opencode-plugin-market) and
 [meiyx7/opencode-plugin-hub](https://github.com/meiyx7/opencode-plugin-hub). Both are MIT-licensed; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Using it
+
+Open **Settings → Plugin manager**.
+
+- **Installed** lists what the config holds, with the configured version or pin and the observed runtime status. The
+  switch on a card turns the plugin on or off; the arrow beside it appears when an update is waiting. The eye on any
+  card opens its menu: install or uninstall, details, report, the package page and the source repository.
+- **Discover** searches the selected catalogue. Click a card for its details, then **Plugin report** for compatibility,
+  conflicts, maintenance and alternatives.
+- **Restart OpenCode** at the top relaunches Desktop so that changes load. It refuses while a session is running.
+- **Check for updates** only reports; **Update all** confirms the whole list once and applies the updates one at a time.
+
 ## Safety model
 
 - **Nothing runs without your confirmation.** Every install, version change, update and removal opens a confirm
   dialog that names the exact package and version first. Searching, reading details and checking for updates are
   read-only, and none of them installs or loads code.
-- **No automatic updates.** "Check for updates" only reports. Each update is a separate action that you confirm,
-  and "Update all" confirms the whole list once and then applies the updates one at a time.
+- **Updates are opt-in.** "Check for updates" only reports, and each update is a separate action you confirm. A plugin
+  updates by itself only when you switch on "Update when idle" for it (and the manager's `idleUpdates` option is on),
+  and then only while no session runs.
 - **Exact pins stay exact.** A new install is added as `name@<exact version>`. Updating an exact pin moves it to
   another exact version. Entries without a pin are updated through the server's own update route.
 - **Local references are respected.** A local plugin (a `file://` URL or a path) is never rewritten. Removing one
@@ -39,43 +71,51 @@ It brings together the best parts of
 - **Honest status.** Each change reports three stages: the command, the config and the runtime. If the server has
   not confirmed a change, the runtime stage shows "unconfirmed", never success. A failed version change offers
   Revert.
-- **It protects itself.** The manager will not remove or disable itself.
+- **It protects itself.** The manager will not remove or disable itself without an explicit, separate choice that
+  names the way back.
+- **READMEs are inert.** A README is rendered from a parsed tree, never as HTML. Its images load only from `https:`
+  addresses or from the package's own repository, lazily and without a referrer; links open only when clicked.
 
 ## Install
 
 The manager is a V2 plugin with a server part (`src/server.ts`, which only claims the `extension-manager` id) and a
-prebuilt Desktop GUI (`dist/gui-experimental.cjs`). It is published as
-`@pixelqubed/opencode-extension-manager`; release candidates are pre-releases and are never installed by `latest`.
-Step-by-step instructions for every route, upgrades, rollback and removal are in the
-[installation guide](docs/install.md).
+prebuilt Desktop GUI (`dist/gui-experimental.cjs`). The package is
+`@pixelqubed/opencode-extension-manager`. **Version 1.1.0 is in this repository but has not been published**; the only
+published build is the pre-release `0.2.0-rc.1`, which `latest` never installs. Step-by-step instructions for every
+route, upgrades, rollback and removal are in the [installation guide](docs/install.md), which still names the
+`0.2.0-rc.2` candidate.
 
-### From npm
+### From a checkout (current)
+
+Add the repository folder to `plugins` in the global `opencode.json` and restart Desktop:
+
+```json
+{ "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
+```
+
+The bundle is tracked in Git, so no build is needed.
+
+### From a release tarball
+
+`scripts/pack.mjs` builds `pixelqubed-opencode-extension-manager-<version>.tgz` with a `.sha256` file. Check the hash,
+then install it into its own folder with the peers OpenCode provides:
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.2
+node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-<version>.tgz
+```
+
+The script prints a `file:///…` URL. Add it to `plugins` and restart Desktop. Each build gets its own folder, so an
+earlier one stays available for rollback.
+
+### From npm (pre-release)
+
+```powershell
+opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
 ```
 
 Restart OpenCode Desktop afterwards. The manager adds itself to the global config pinned to that exact version.
 
-### From a release tarball (standalone)
-
-Each release ships `pixelqubed-opencode-extension-manager-<version>.tgz` with a `.sha256` file. Check the hash, then
-install it into its own folder with the peers OpenCode provides. With the source checked out:
-
-```powershell
-node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz
-```
-
-The script prints a `file:///…` URL. Add it to `plugins` in the global `opencode.json` and restart Desktop. Each build
-gets its own folder, so an earlier one stays available for rollback. The [installation guide](docs/install.md) gives
-the same steps without the script.
-
-### From a checkout
-
-Add the repository folder to `plugins` (`"file:///C:/path/to/opencode-extension-manager"`) and restart Desktop. The
-bundle is tracked in Git, so no build is needed.
-
-### Options
+## Options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -86,7 +126,7 @@ bundle is tracked in Git, so no build is needed.
 
 Edit them in **Plugin manager → ⋯ → Settings…** on the manager's own row. Changes apply at once, without a restart.
 
-### Other plugins' settings
+## Other plugins' settings
 
 **⋯ → Settings…** on any plugin shows where that plugin keeps its settings and offers a form when this is known:
 OpenCode's inline options, a settings file of its own (global or per project), environment variables, or controls in
@@ -96,7 +136,7 @@ unknown settings and secrets, and the dialog says when a restart is needed. A va
 (the `OPENCODE_CONFIG_DIR` folder or a project's) sets again is marked as overridden rather than shown as in effect.
 See [plugin configuration](docs/configuration.md).
 
-### Turning the manager off or removing it
+## Turning the manager off or removing it
 
 Open **⋯ → Turn off or remove…** on the manager's own row. Each choice names what stops working and the way back:
 
@@ -123,18 +163,13 @@ Caching:
 
 ## Intelligence and catalogue security
 
-Reports distinguish package declarations from runtime observations, identify possible overlap without asserting a conflict, and show the evidence and limitations behind maintenance and alternative rankings. See [Intelligence](docs/intelligence.md).
+Reports distinguish package declarations from runtime observations, identify possible overlap without asserting a
+conflict, and show the evidence and limitations behind maintenance and alternative rankings. See
+[Intelligence](docs/intelligence.md).
 
-Remote metadata requests refuse redirects and private or reserved network destinations and pin validated DNS answers. Explicitly authorised loopback manifest catalogues remain available. README Markdown is rendered without HTML, images or automatic requests. See [Plugin sources](docs/sources.md) for the exact boundary and limitations.
-
-## Localisation
-
-The interface uses English by default. A partial Simplified Chinese catalogue (`zh`) is included, and missing
-keys fall back to English. To add a language, add a catalogue to `src/i18n.ts` and rebuild.
-
-## Release roadmap
-
-See the [release roadmap](docs/release-roadmap.md) for milestone scope and acceptance status.
+Remote metadata requests refuse redirects and private or reserved network destinations and pin validated DNS answers.
+Explicitly authorised loopback manifest catalogues remain available. See [Plugin sources](docs/sources.md) for the exact
+boundary and limitations.
 
 ## Development
 
@@ -150,22 +185,18 @@ bun run check
 on real temporary configs) and `vite build`, which writes `dist/gui-experimental.cjs`. Commit the rebuilt bundle
 together with any GUI change.
 
-[docs/architecture.md](docs/architecture.md) describes the design. [docs/qualification.md](docs/qualification.md)
-records the checks run against real, isolated OpenCode 2.4.4 and 2.4.5 servers and Desktops.
-
-## Screenshots
-
-| Installed plugins | Plugin settings |
-| --- | --- |
-| ![Installed plugins in the grid view](docs/screenshots/installed.jpg) | ![The manager's own settings, generated from its declared options schema](docs/screenshots/settings.jpg) |
-| **Discover** | **Light theme** |
-| ![Discover tab with OpenDock results](docs/screenshots/discover.jpg) | ![Installed plugins in the light theme](docs/screenshots/installed-light.jpg) |
+The Desktop page lives in `src/gui`: `page.tsx` (the tabs), `installed.tsx` and `discover.tsx` (the two lists),
+`card.tsx` (what a card shows), `detail.tsx` and `morph.ts` (the details dialog and its animation) and `styles.ts`.
+The main-process side is in `src/main` and the shared logic in `src/core`. [docs/architecture.md](docs/architecture.md)
+describes the design, [docs/qualification.md](docs/qualification.md) records the checks run against real, isolated
+OpenCode 2.4.4 and 2.4.5 servers and Desktops, and the [release roadmap](docs/release-roadmap.md) and
+[changelog](CHANGELOG.md) record what each version changed.
 
 ## Platforms
 
 | Platform | OpenCode | Status |
 | --- | --- | --- |
-| Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.5 | Qualified (M4, M5) |
+| Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.5 | Qualified (M4, M5). The 1.x interface was checked by hand in an isolated Desktop, not re-qualified milestone by milestone. |
 | Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.4 | Qualified (M1–M3); not re-run for 0.2.0-rc.1 |
 | macOS, Linux | any | Not tested. The code has no Windows-only paths, but nothing has been run there. |
 | OpenCode 2.4.6 or later, or V1 (1.x) | — | Not tested; V1 is not supported. |

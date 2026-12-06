@@ -95,7 +95,7 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     box carries a faint line along its top edge in the category's colour. Icons can be switched off.
 18. **READMEs are parsed, not injected.** `src/core/markdown.ts` reads a README into plain values that
     `src/gui/markdown.tsx` renders as ordinary elements: headings, lists, tables, quotes and code (through the
-    host's code block). Raw HTML is reduced to text, images become placeholders and are never loaded, and a link
+    host's code block). Raw HTML is reduced to text. An image loads only when `safeImage` (`src/core/markdown.ts`) accepts its address: `https:` only, GitHub `blob` addresses read as `raw.githubusercontent.com`, and a relative path resolved inside the package's own GitHub or GitLab repository, never outside it. It is requested lazily without a referrer, and one that fails to load becomes a placeholder. A link
     opens only on click, in the system browser, and only to an `http(s)` address or a path inside the package's own
     GitHub or GitLab repository.
 19. **The manager's own options are declared and live.** `package.json` `opencode.options` declares `registry`,

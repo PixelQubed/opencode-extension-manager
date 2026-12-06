@@ -182,7 +182,7 @@ export const styles = `
 .oxm-eye-menu:active .oxm-eye-open, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-open { animation: oxm-blink-open 640ms ease-in-out; }
 .oxm-eye-menu:active .oxm-eye-shut, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-shut { animation: oxm-blink-shut 640ms ease-in-out; }
 /* Only the middle of each animation is written; the start and end are the eye as it already is. */
-@keyframes oxm-tilt { 35%, 65% { transform: scale(1.3) rotate(-13deg); } }
+@keyframes oxm-tilt { 35%, 65% { transform: scale(1.3) rotate(13deg); } }
 @keyframes oxm-blink-open { 38%, 58% { opacity: 0; } }
 @keyframes oxm-blink-shut { 38%, 58% { opacity: 1; } }
 /* The update icon: an amber arrow with a thickening running down its shaft, as if it were downloading; no button chrome */

@@ -3,6 +3,18 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.1.0 (unreleased)
+
+The 1.0.x work, brought together. It is not published; the only published build is `0.2.0-rc.1`.
+
+### Changed
+
+- **The details dialog no longer says the package name twice.** An installed plugin shows only "Configured as
+  <spec>"; the bare package name is shown when it is not installed.
+- **The eye tilts to the right when clicked**, not the left.
+- **README rewritten** for the current interface, with new screenshots (Installed, Discover, details). The old
+  light-theme screenshot is removed. `docs/architecture.md` and `docs/sources.md` now describe how README images load.
+
 ## 1.0.10 (unreleased)
 
 ### Changed
