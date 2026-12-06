@@ -6,8 +6,8 @@
 Settings page (renderer)          main process (Desktop)                OpenCode server (sidecar)
 src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                     /api/plugin, /check, /update
   model.ts  (state, one change)     manager.ts ──▶ cli.ts  ──▶ opencode plugin add|remove
-  page.tsx  (installed, discover)              ──▶ config.ts (JSONC, atomic, drift-checked)
-  detail.tsx (versions, README)                ──▶ runtime.ts ──HTTP──▶ sidecar endpoint
+  page.tsx  (tabs) → installed.tsx, discover.tsx, card.tsx    ──▶ config.ts (JSONC, atomic, drift-checked)
+  detail.tsx, morph.ts (dialog, README)        ──▶ runtime.ts ──HTTP──▶ sidecar endpoint
                                      catalogue (src/core/*) ──▶ OpenDock MCP, npm registry
 ```
 
@@ -143,6 +143,27 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     import against the configured entries. `gui/pluginset.tsx` only drives existing, confirmed bridge methods
     (`install`, `installGit`, `setEnabled`) one at a time; no new main-process method exists, so a set cannot do
     anything an owner could not do by hand, and nothing from the file reaches a command unvalidated.
+
+26. **Cards and the details dialog are drawn from the catalogue's data and animated with the Web Animations API.**
+    `card.tsx` holds what a card shows (tags, figures, the counting "Updated" row) so Installed, Discover and the
+    dialog agree, and `names.ts` turns a package name into the name people use. The dialog's header is the card
+    again; `morph.ts` grows the host's dialog container out of the card that was clicked (the icon and the text
+    column start as small boxes at the card's size and merge into the large one, new rows fade in line by line) and
+    shrinks it back on close. Animations use the individual `translate`, `scale`, `clip-path` and `opacity`
+    properties so they compose with the host's own placement, and each one is skipped when the system asks for
+    reduced motion (`rise.ts`, `smooth.ts` and the stylesheet do the same). The dialog's chrome is styled through the
+    host's `data-slot` attributes with `:has(.oxm-detail)`; a host that renames them loses the styling and the grow
+    animation, not the dialog.
+27. **No `createResource` in the window.** The host wraps plugin pages in a Suspense boundary, and every pending
+    resource put the whole page back to its fallback, hiding the list and losing the scroll position. Lookups use
+    `createLookup` (`lookup.ts`), a plain signal, and a test forbids `createResource` under `src/gui`.
+28. **Dependencies are kept to one.** The package depends only on `jsonc-parser`. `@opencode/plugin` and `effect` are
+    peer dependencies marked optional, because OpenCode provides both to plugins at run time; they stay declared so
+    the supported range is visible, but npm does not install the SDK and its tooling beside the plugin. The bundle
+    holds only what it imports; the build's own dependency tree is covered by `overrides` and `npm audit`.
+29. **Images are the one thing the window requests itself.** Everything else goes through the main process's guarded
+    fetch. `safeImage` and `publicImageUrl` (`src/core/markdown.ts`) decide what may be requested: public `https:`
+    names only, or a path inside the package's own repository.
 
 ## IPC naming constraint
 

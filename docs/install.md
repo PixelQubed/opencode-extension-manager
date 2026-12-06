@@ -42,8 +42,9 @@ Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.s
    Without the source, do the same by hand: create a folder such as
    `%LOCALAPPDATA%\opencode-extension-manager\1.1.0`, copy the tarball into it, add a `package.json` containing
    `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-1.1.0.tgz" } }`,
-   and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This brings the peers
-   (`@opencode/plugin`, `effect`) beside the plugin, as OpenCode's own installs do. No install scripts run.
+   and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This installs the plugin and its one
+   dependency, `jsonc-parser`. OpenCode supplies `@opencode/plugin` and `effect` itself, so they are declared as
+   optional peers and are not installed beside the plugin. No install scripts run.
 
 3. Add the folder's plugin directory to `plugins`, as a `file:` URL, for example
    `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/1.1.0/node_modules/@pixelqubed/opencode-extension-manager"`.

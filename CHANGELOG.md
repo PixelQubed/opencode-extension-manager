@@ -12,6 +12,16 @@ The 1.0.x work, brought together, and the first stable release of the manager.
 - **The details dialog no longer says the package name twice.** An installed plugin shows only "Configured as
   <spec>"; the bare package name is shown when it is not installed.
 - **The eye tilts to the right when clicked**, not the left.
+- **README images from private or numeric hosts are refused.** The window requests README images itself, so an
+  `https:` image could have named `localhost`, an IP address, a port, credentials or a local-network name. Those now
+  stay placeholders.
+- **A fresh install no longer brings the OpenCode SDK tree.** `@opencode/plugin` and `effect` are optional peers
+  (OpenCode supplies both at run time), so installing the manager adds only itself and `jsonc-parser`. Socket's
+  dependency report for 0.2.0-rc.2 listed a critical CVE, high and medium CVEs, shell and network access and a
+  deprecated package, all from that tree. Verified by loading a peer-less install in an isolated Desktop.
+- **The build's dependency tree is clean.** `overrides` raise `cross-spawn`, `glob`, `minimatch` and `tar` to patched
+  releases; `npm audit` reports no advisories. The bundle is unchanged.
+- **Security notes:** `SECURITY.md` added; the qualification record lists what was reviewed and what was not.
 - **README rewritten** for the current interface, with new screenshots (Installed, Discover, details). The old
   light-theme screenshot is removed. `docs/architecture.md` and `docs/sources.md` now describe how README images load.
 

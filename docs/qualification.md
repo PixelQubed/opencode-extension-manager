@@ -319,6 +319,36 @@ unaffected by these changes is not repeated.
 | Load | The tarball installed standalone in the isolated profile with peers `@opencode/plugin` 2.4.5 and `effect` 4.1.0 and no nested copy of itself. The server reported it active and as the manager itself. The live config's hash was unchanged. |
 | Ignore rule | `.gitignore` ignored all of `/dist/` while the shipped `dist/gui-experimental.cjs` is tracked, so a rebuilt bundle could not be staged normally. The rule now keeps that file visible. |
 
+## Interface checks for 1.x (6 December 2026)
+
+The 1.0.x to 1.1.0 work changed the Desktop page (cards, details dialog and its animation, README images, list and grid
+layouts) and the package's dependency declarations. It was checked in an isolated Windows Desktop and profile
+(OpenCode 2.4.5), never the live one. Not a new milestone: the earlier records stand.
+
+| Area | Result |
+| --- | --- |
+| Automated | PASS: `bun run check`: typecheck (also with `--noUnusedLocals --noUnusedParameters`), 266 tests, Vite build. The bundle is byte-identical before and after the dependency overrides. |
+| Installed and Discover | PASS by eye: grid and list layouts on both tabs, separated list rows, the `@handle` in both list views, cards keeping their size while data arrives. |
+| Details dialog | PASS by eye: it grows out of the clicked card, the text parts merge into one column, rows fade in, and it closes back into the card. The installed spec is shown once. |
+| README images | PASS: the Plannotator banner and a licence badge loaded; a failing image falls back to its placeholder. |
+| Self-update | PASS earlier in the 1.0.x work: the manager updated itself from 0.2.0-rc.1 to 0.2.0-rc.2 from its own card in the isolated profile. |
+| Install without the SDK peers | PASS: the 1.1.0 tarball installed standalone with only `jsonc-parser` beside it (two packages), was loaded from that folder by the isolated Desktop and read **Active**, version 1.1.0, with both pages working. |
+| Reduced motion | The system setting is honoured by every animation (CSS and script); there is no separate switch. Not exercised with the setting on in Desktop. |
+
+### Security review of the 1.x changes
+
+| Finding | Action |
+| --- | --- |
+| README images are requested by the window itself, so the main process's address guard does not cover them. An `https:` image could name `localhost`, an IP address, a port, credentials or a local-network name and make the window call a service on the owner's machine or network. | Fixed: `publicImageUrl` refuses those (numeric and hexadecimal hosts, IPv6 literals, single-label names, `.local`, `.lan`, `.internal` and similar, any port, any credentials). Covered by tests. A redirect, or a public name that resolves to a private address, is not caught and is listed under known limits. |
+| A source comment said README images load "without cookies". A plain image request cannot guarantee that. | Comment and documentation corrected: the request has no referrer; the host's own cookies for the image host may still be sent. |
+| The package declared `@opencode/plugin` and `effect` as required peers, so npm installed the whole OpenCode SDK tree beside it. Socket's dependency report for 0.2.0-rc.2 lists that tree: a critical and several high and medium CVEs (`cross-spawn`, `tar`, `glob`, `minimatch`), network and shell access, a deprecated package and trivial packages. All of it comes from `@opencode/util` and its npm tooling, which the manager never calls. | Fixed for installs: both peers are optional, because OpenCode supplies them to plugins at run time (its own `runtime-modules` list names them). Verified by loading a tarball install that has neither. A fresh install of 1.1.0 holds the plugin and `jsonc-parser` only. The report for 0.2.0-rc.2 does not change; check the report for 1.1.0 after it is published. |
+| The same tree appeared in this repository's own `npm audit` (17 advisories including one critical and one high), through the `@opencode/plugin` dev dependency used to build. | Fixed: `overrides` raise `cross-spawn`, `glob`, `minimatch` and `tar` to patched releases. `npm audit` reports 0 advisories, with and without `--omit=dev`, the lockfile still installs with `npm ci`, and the bundle is unchanged. |
+| Main-process network access (catalogue, icons, signals). | Unchanged and re-read: HTTPS only, public addresses only, validated DNS pinned, no redirects, 16 MiB cap, icons sniffed to PNG, JPEG, GIF or WebP and at most 256 KiB. |
+| Plugin sets (import). | Re-read: size and count limits, a format marker, and every entry checked with the install path's own validators. |
+
+Not covered: a Socket scan of 1.1.0 (it needs the package to be published); the Linux qualify run for this version;
+GitHub Actions referenced by tag rather than by commit; non-Windows platforms; screen readers.
+
 ## Findings that shaped the design
 
 1. **`opencode reload` can end the server.** When `opencode reload` was sent while the server was installing a

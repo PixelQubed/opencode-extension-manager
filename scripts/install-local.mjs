@@ -7,8 +7,8 @@
  *
  * installs-dir defaults to %LOCALAPPDATA%\opencode-extension-manager on Windows and
  * ~/.local/share/opencode-extension-manager elsewhere. Each install goes to <installs-dir>/<version>-<sha8>, with a
- * wrapper package.json that depends on the tarball, so `npm install` brings the peers (@opencode/plugin, effect)
- * beside it, as OpenCode's own npm installs do. An existing folder is never overwritten. Install scripts are not run.
+ * wrapper package.json that depends on the tarball, so `npm install` brings its one dependency (jsonc-parser) beside
+ * it. The peers (@opencode/plugin, effect) are optional: OpenCode supplies both at run time. An existing folder is never overwritten. Install scripts are not run.
  */
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"

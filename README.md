@@ -74,7 +74,9 @@ Open **Settings → Plugin manager**.
 - **It protects itself.** The manager will not remove or disable itself without an explicit, separate choice that
   names the way back.
 - **READMEs are inert.** A README is rendered from a parsed tree, never as HTML. Its images load only from `https:`
-  addresses or from the package's own repository, lazily and without a referrer; links open only when clicked.
+  addresses (never IP addresses, ports or local-network names) or from the package's own repository, lazily and without
+  a referrer; links open only when clicked. See [SECURITY.md](SECURITY.md) for the full boundary and how to report a problem.
+- **One dependency.** The package ships only `jsonc-parser`; OpenCode supplies `@opencode/plugin` and `effect`.
 
 ## Install
 
@@ -200,6 +202,10 @@ OpenCode 2.4.4 and 2.4.5 servers and Desktops, and the [release roadmap](docs/re
 | OpenCode 2.4.6 or later, or V1 (1.x) | — | Not tested; V1 is not supported. |
 
 ## Known limitations
+
+- README images are requested by the window itself. Private, numeric and local-network hosts are refused, but a
+  redirect or a name that resolves privately is not caught, and the image host sees your address. See
+  [SECURITY.md](SECURITY.md).
 
 - Messages produced in the main process (mutation results, catalogue errors) are English only. The page's own
   labels are localised.
