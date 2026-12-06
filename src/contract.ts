@@ -29,6 +29,8 @@ export const Manager = Ipc.define({
         generation: Schema.optional(Schema.Literals(["v2", "desktop"])),
         sort: Schema.optional(Schema.Literals(["score", "downloads", "stars", "trending", "updated"])),
         refresh: Schema.optional(Schema.Boolean),
+        /** How many results the caller already has; the answer is the next page after them. */
+        offset: Schema.optional(Schema.Number),
       }),
       output: Schema.Json,
     },

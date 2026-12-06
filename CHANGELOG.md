@@ -3,7 +3,17 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.8.0 (unreleased)
+## 0.8.1 (unreleased)
+
+### Fixed
+
+- **Infinite scroll reached the app only as far as the first page.** The bridge between the window and the main process
+  dropped the `offset` field of a search request (its schema did not list it), so every page was asked for from the
+  start and the list stopped at 50. Found by reading the contract before adding the next feature; unit tests that
+  called the catalogue directly could not see it. A regression test now sends a request carrying every field through
+  the contract's schema.
+
+## 0.8.0
 
 Builds on 0.7.0: what a row says about a plugin's safety and upkeep.
 
