@@ -13,6 +13,8 @@ because the OpenCode Desktop GUI plugin API is experimental.
 
 ### Added
 
+- **The page says it copes with a wide layout.** The page root carries `data-wide-mode`, the opt-in a layout enhancer such
+  as Wide Mode looks for. It does nothing on its own.
 - **Cards can be asked to be larger.** The grid reads an optional `--wide-mode-card-min` property, set by a page layout
   enhancer such as Wide Mode, and uses it as the least card width (never so large that two columns stop fitting). Without
   the property the cards are 250px at the least, as before.

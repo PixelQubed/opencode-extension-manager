@@ -68,7 +68,8 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
         </ui.Button>
       }
     >
-      <div class="oxm-page" ref={page}>
+      {/* data-wide-mode: this page lays out responsively, so a layout enhancer such as Wide Mode may widen it. Inert without one. */}
+      <div class="oxm-page" ref={page} data-wide-mode>
         <Banners ctx={ctx} model={model} />
         <div class="oxm-tabs">
           <Segmented
