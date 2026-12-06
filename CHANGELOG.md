@@ -3,6 +3,21 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.2 (unreleased)
+
+### Changed
+
+- **Installed cards match Discover.** Same compact grid card, icon tile, tags and spacing. The category glow has no
+  category to follow here, so Installed cards get a neutral glow, red for a plugin that failed.
+- **Buttons are pinned to the bottom right of the card** on both tabs. A small action (View) shares the card's last
+  line; the wider set on an installed card (update, switch, menu) gets a row of its own.
+- **The update button no longer crowds the name.** It used to sit beside the name and squeeze it to a few letters; it
+  now has room on its own row.
+- **A uniform, fainter hover glow.** At rest the colour is a faint inset along the top edge; on hover or focus it
+  becomes an even, soft glow all round.
+- **Smooth transitions.** The glow, border and lift ease in and out, a tab fades in when shown, rows settle in as they
+  are drawn, and icons and tags ease on hover. All of it is off under reduced motion.
+
 ## 1.0.1 (unreleased)
 
 ### Fixed

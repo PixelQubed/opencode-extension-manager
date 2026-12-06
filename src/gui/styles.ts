@@ -60,16 +60,19 @@ export const styles = `
 }
 .oxm-item { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0; }
 .oxm-item + .oxm-item { border-top: 0.5px solid ${border}; }
-/* The category identifier: a soft inset shadow in the category's colour, strongest along the top edge; it glows when the box is hovered. */
-.oxm-item[data-tone]::before {
+/* The category identifier: a soft inset shadow in the category's colour, a little stronger along the top edge at rest and an even,
+   faint glow all round when the box is hovered or focused. Both states hold the same two shadows, so the change animates. */
+.oxm-item[data-tone]::before, .oxm-item[data-glow]::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 16%, transparent), inset 0 14px 18px -16px color-mix(in srgb, var(--oxm-tone, ${muted}) 38%, transparent);
-  transition: box-shadow 160ms ease;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 12%, transparent), inset 0 10px 16px -14px color-mix(in srgb, var(--oxm-tone, ${muted}) 26%, transparent);
+  transition: box-shadow 260ms ease;
 }
-.oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before {
-  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 34%, transparent), inset 0 16px 22px -14px color-mix(in srgb, var(--oxm-tone, ${muted}) 62%, transparent), inset 0 0 18px -10px color-mix(in srgb, var(--oxm-tone, ${muted}) 30%, transparent);
+.oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before, .oxm-item[data-glow]:hover::before, .oxm-item[data-glow]:focus-within::before {
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent), inset 0 0 16px -7px color-mix(in srgb, var(--oxm-tone, ${muted}) 24%, transparent);
 }
-@media (prefers-reduced-motion: reduce) { .oxm-item[data-tone]::before { transition: none; } }
+/* Installed rows have no category: a neutral glow, red when the plugin failed. */
+.oxm-item[data-glow="neutral"] { --oxm-tone: ${muted}; }
+.oxm-item[data-glow="danger"] { --oxm-tone: ${danger}; }
 /* Discover draws its rows in windowed chunks (see windowed.tsx); the rows of one chunk continue the list's rules into the next. */
 .oxm-chunk { min-width: 0; }
 .oxm-chunk + .oxm-chunk > .oxm-item:first-child { border-top: 0.5px solid ${border}; }
@@ -97,7 +100,7 @@ export const styles = `
 .oxm-results[data-layout="grid"] { border: 0; background: none; border-radius: 0; }
 .oxm-results[data-layout="grid"] > .oxm-chunk { grid-column: 1 / -1; }
 .oxm-results[data-layout="grid"] .oxm-item {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start;
   gap: 8px 10px; padding: 11px 12px; border-radius: 10px; border: 0.5px solid ${border};
   background: var(--v2-background-bg-layer-01, transparent);
 }
@@ -105,10 +108,29 @@ export const styles = `
 .oxm-results[data-layout="grid"] .oxm-item:hover { border-color: var(--v2-border-border-base, ${border}); }
 .oxm-results[data-layout="grid"] .oxm-item-body { gap: 4px; }
 .oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
-.oxm-results[data-layout="grid"] .oxm-actions { align-self: start; }
 .oxm-results[data-layout="grid"] .oxm-tags { gap: 3px; }
 .oxm-results[data-layout="grid"] .oxm-meta-line { gap: 1px 8px; font-size: 11px; }
+/* Buttons sit in the bottom right corner of the box. A small action (View) shares the last line with the card's text; a wider set
+   (update, switch, menu) gets a row of its own, so it never squeezes the name. */
+.oxm-results[data-layout="grid"] .oxm-actions { grid-column: 1 / -1; justify-content: flex-end; align-self: end; }
+.oxm-results[data-layout="grid"] .oxm-item[data-actions="corner"] { padding-bottom: 12px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-actions="corner"] .oxm-actions { position: absolute; inset-inline-end: 10px; bottom: 9px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-actions="corner"] .oxm-meta-line { padding-inline-end: 56px; min-height: 24px; align-content: flex-end; }
 .oxm-results[data-layout="list"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Motion: hover and focus ease in, a tab fades in when it is shown, rows settle in as they are drawn. All of it stops for reduced motion. */
+.oxm-item { transition: background-color 200ms ease, border-color 200ms ease, transform 200ms ease, box-shadow 200ms ease; animation: oxm-rise 220ms ease backwards; }
+.oxm-results[data-layout="grid"] .oxm-item:hover { transform: translateY(-1px); }
+.oxm-pane:not([hidden]) { animation: oxm-fade 200ms ease backwards; }
+.oxm-chip, .oxm-item-name, .oxm-tag { transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
+.oxm-icon { transition: transform 200ms ease; }
+.oxm-item:hover .oxm-icon { transform: scale(1.04); }
+@keyframes oxm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oxm-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .oxm-item, .oxm-pane:not([hidden]), .oxm-chip, .oxm-item-name, .oxm-tag, .oxm-icon, .oxm-item::before { animation: none; transition: none; }
+  .oxm-results[data-layout="grid"] .oxm-item:hover, .oxm-item:hover .oxm-icon { transform: none; }
+}
 
 /* Plugin icons: a neutral tile holding the plugin's image or a glyph; the category colour is the box's top line, not the icon */
 .oxm-icon {

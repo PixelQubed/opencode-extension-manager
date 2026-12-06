@@ -454,7 +454,7 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   )
 
   return (
-    <article class="oxm-item" role="listitem" data-status={entry().status}>
+    <article class="oxm-item" role="listitem" data-status={entry().status} data-actions="row" data-glow={entry().status === "failed" ? "danger" : "neutral"}>
       <PluginIcon ctx={ctx} model={model} name={entry().kind === "npm" ? entry().name : ""} version={entry().installedVersion} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
         <div class="oxm-item-head">
@@ -882,7 +882,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
     </>
   )
   return (
-    <article class="oxm-item" role="listitem" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined}>
+    <article class="oxm-item" role="listitem" data-actions="corner" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined}>
       <PluginIcon ctx={ctx} model={model} name={item().git ? "" : item().name} category={categoryOf(item())} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
         <div class="oxm-item-head">
