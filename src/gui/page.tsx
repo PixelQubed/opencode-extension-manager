@@ -8,7 +8,7 @@
  * The discover filters, the install confirmation and the one-at-a-time "update all" follow
  * lay-wang/opencode-plugin-market (MIT); see THIRD_PARTY_NOTICES.md.
  */
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
@@ -22,7 +22,7 @@ import { openOptions } from "./options"
 import { openPolicy } from "./policy"
 import { openSelf } from "./self"
 import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
-import { filterInstalled, preferredSource } from "./filters"
+import { INSTALLED_FILTERS, filterCatalogue, filterInstalled, preferredSource } from "./filters"
 
 type Sort = NonNullable<SearchInput["sort"]>
 type Layout = "list" | "grid"
@@ -522,6 +522,9 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
     offset,
   })
   const keyOf = (item: CatalogueItem) => (item.git ?? item.name).toLowerCase()
+  const installedMode = () => prefs.value.discoverInstalled
+  /** What is shown: every loaded result, minus or limited to the configured ones. */
+  const visible = createMemo(() => filterCatalogue(items(), installedMode(), props.installed))
 
   async function search(refresh = false) {
     const id = ++sequence
@@ -663,9 +666,10 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
     if (!current || searching() || error()) return ""
     const p = current.provenance
     const when = relativeTime(p.fetchedAt, Date.now(), locale())
-    const count = items().length
-    // Where the source cannot say how many there are, the count found so far is shown as a lower bound.
-    const shown = current.hasMore && current.total <= count ? t("discover.shownMore", { shown: count }) : t("discover.shown", { shown: count, total: Math.max(current.total, count) })
+    const count = visible().length
+    // Where the source cannot say how many there are, or a filter hides some, the count found so far is a lower bound.
+    const exact = installedMode() === "all" && !(current.hasMore && current.total <= count)
+    const shown = exact ? t("discover.shown", { shown: count, total: Math.max(current.total, count) }) : current.hasMore ? t("discover.shownMore", { shown: count }) : String(count)
     if (p.fallback) return `${t("discover.fallback", { error: p.error })} · ${shown}`
     if (p.stale) return `${t("discover.stale", { when, error: p.error })} · ${shown}`
     if (p.error) return `${t("discover.partial", { error: p.error })} · ${shown}`
@@ -683,6 +687,10 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
           <ui.IconButton icon="refresh" size="small" label={t("discover.refresh")} busy={searching()} disabled={!sources().some((s) => s.enabled)} onClick={() => void search(true)} />
         </ui.Tooltip>
       </SectionHead>
+      {/* Tells screen readers how many results are listed, each time the list grows or a filter changes it. */}
+      <div class="oxm-sr" role="status" aria-live="polite">
+        <Show when={result() && !searching() && !error()}>{t("discover.announce", { shown: visible().length })}</Show>
+      </div>
       <Show when={warn() && !searching()}>
         <div class="oxm-banner" data-tone="warn">{provenance()}</div>
       </Show>
@@ -713,6 +721,12 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
               onChange={(value) => prefs.update((p) => void (p.category = value === "*" ? "" : value))}
             />
           </Show>
+          <ui.Select
+            label={t("discover.installedFilter")}
+            value={installedMode()}
+            options={INSTALLED_FILTERS.map((value) => ({ value, label: t(`discover.installedFilter.${value}`) }))}
+            onChange={(value) => prefs.update((p) => void (p.discoverInstalled = value))}
+          />
           <ui.Select label={t("discover.sort")} value={sort()} options={sorts()} onChange={(value) => prefs.update((p) => void (p.sort = value))} placement="bottom-end" />
         </div>
       </div>
@@ -726,25 +740,34 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
         >
           <Show when={result() && !searching()} fallback={<StateMessage ctx={ctx} busy text={t("discover.loading")} />}>
             <Show
-              when={items().length}
+              when={visible().length}
               fallback={
-                <StateMessage
-                  ctx={ctx}
-                  text={t("discover.empty")}
-                  action={t("browse.reset")}
-                  run={() => {
-                    setQuery("")
-                    setDebounced("")
-                    prefs.update((p) => {
-                      p.category = ""
-                      p.generation = "any"
-                    })
-                  }}
-                />
+                // A filter can hide everything loaded so far while more is still coming: keep loading rather than say "no match".
+                <Show
+                  when={result()!.hasMore}
+                  fallback={
+                    <StateMessage
+                      ctx={ctx}
+                      text={t("discover.empty")}
+                      action={t("browse.reset")}
+                      run={() => {
+                        setQuery("")
+                        setDebounced("")
+                        prefs.update((p) => {
+                          p.category = ""
+                          p.generation = "any"
+                          p.discoverInstalled = "all"
+                        })
+                      }}
+                    />
+                  }
+                >
+                  <MoreRow />
+                </Show>
               }
             >
               <Results layout={prefs.value.layout}>
-                <For each={items()}>{(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}</For>
+                <For each={visible()}>{(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}</For>
               </Results>
               <Show when={result()!.hasMore}>
                 <MoreRow />

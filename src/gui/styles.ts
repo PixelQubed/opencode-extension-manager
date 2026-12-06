@@ -131,6 +131,7 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
   color: ${muted}; font-size: 12.5px; overflow-wrap: anywhere; text-align: center;
 }
 .oxm-empty[data-tone="danger"] { color: ${danger}; }
+.oxm-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .oxm-more { display: flex; justify-content: center; align-items: center; min-height: 48px; padding: 8px 0; }
 .oxm-badge {
   display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; height: 18px; border-radius: 5px;

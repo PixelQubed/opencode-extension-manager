@@ -23,10 +23,12 @@ const schema = Schema.Struct({
   // A string, so a value saved by an earlier version (`loading`, `updates`…) still decodes; see statusFilter().
   status: Schema.String,
   installedSort: Schema.Literals(["configured", "name"]),
+  // Discover only: which results to show by whether they are already configured. Missing in older saves, so it takes its default.
+  discoverInstalled: Schema.Literals(["all", "hide", "only"]),
 })
 export const browseStore = Store.global(schema, {
   section: "installed", layout: "list", source: "opendock", generation: "v2", category: "",
-  sort: "score", status: "all", installedSort: "configured",
+  sort: "score", status: "all", installedSort: "configured", discoverInstalled: "all",
 })
 export type Preferences = typeof schema.Type
 export type BrowsePrefs = {

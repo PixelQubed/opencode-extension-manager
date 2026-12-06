@@ -1,6 +1,6 @@
 {
   "name": "@pixelqubed/opencode-extension-manager",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Extension manager for OpenCode V2 Desktop: discover plugins through OpenDock and npm, check compatibility, read details and READMEs, install exact versions, update, remove and enable or disable plugins with accurate runtime status.",
   "author": "PixelQubed",
   "license": "MIT",

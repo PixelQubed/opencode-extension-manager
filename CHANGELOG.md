@@ -3,7 +3,18 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.3.0 (unreleased)
+## 0.4.0 (unreleased)
+
+Builds on 0.3.0's infinite scroll.
+
+### Added
+
+- **Installed filter in Discover.** A "Show" menu limits the list to plugins that are not installed yet, or to those
+  that are, and remembers the choice. With a filter on, the list keeps loading pages until something matches, and the
+  count reads "N+" while more may follow.
+- **Spoken count.** Screen readers are told how many plugins are listed whenever the list grows or a filter changes.
+
+## 0.3.0
 
 ### Added
 
