@@ -3,10 +3,9 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.0.1
+## 1.1.1
 
-The version number is reset to 0.0.1 (it was 1.1.0, which was never published to npm). This release is the 1.1.0 work
-plus the wide-mode compatibility changes below. Earlier headings keep the numbers they were written under.
+Wide-mode compatibility, on top of 1.1.0.
 
 ### Fixed
 
