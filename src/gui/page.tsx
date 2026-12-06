@@ -24,7 +24,7 @@ import { openPolicy } from "./policy"
 import { attachSmoothScroll } from "./smooth"
 import { openExport, openImport } from "./pluginset"
 import { openSelf } from "./self"
-import { agoCoarse, signalTags, type SignalId } from "./signals"
+import { agoCoarse, agoCount, agoText, signalTags, type SignalId } from "./signals"
 import { Windowed } from "./windowed"
 import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
 import { displayName } from "./names"
@@ -355,7 +355,6 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   )
   const category = () => categoryOf({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" })
   const flags = () => signalTags(signals(), Date.now())
-  const updated = () => agoCoarse(signals()?.published, Date.now(), locale())
   const listing = () => signals()?.listing ?? undefined
   const description = () => signals()?.description ?? ""
   const shownName = () => displayName(label(), listing()?.title)
@@ -495,13 +494,13 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
           </button>
           <Show when={props.layout === "list"}>{tags()}</Show>
         </div>
-        <Show when={description()}>
-          <p class="oxm-desc">{description()}</p>
+        <Show when={description() || entry().kind === "npm"}>
+          <p class="oxm-desc" data-reserve={entry().kind === "npm" ? "" : undefined}>{description()}</p>
         </Show>
         <Show when={props.layout === "grid"}>
           <div class="oxm-tags">{tags()}</div>
         </Show>
-        <Show when={category() || stats(t, locale(), listing(), false).length > 0}>
+        <Show when={entry().kind === "npm"}>
           <div class="oxm-meta-line">
             <Show when={category()}>
               <span class="oxm-category" data-tone={categoryTone({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" })}>{signals()?.categoryLabel}</span>
@@ -509,8 +508,8 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
             <For each={stats(t, locale(), listing(), false)}>{(stat) => <span>{stat}</span>}</For>
           </div>
         </Show>
-        <Show when={updated()}>
-          <div class="oxm-updated">{t("stat.updated", { when: updated() })}</div>
+        <Show when={entry().kind === "npm"}>
+          <UpdatedRow ctx={ctx} published={signals()?.published} />
         </Show>
         <Show when={entry().status === "failed" && entry().error}>
           <p class="oxm-item-error" title={entry().error}>{entry().error}</p>
@@ -890,6 +889,43 @@ function stats(t: Context["t"], locale: string, item: CatalogueItem | undefined,
   return parts
 }
 
+/**
+ * "Updated 3 weeks ago" on a row of its own. The row is always there, so a card keeps its height whether or not the
+ * publication date has arrived (it is fetched as the card scrolls into view); when it arrives the number counts up to
+ * its value.
+ */
+function UpdatedRow(props: { ctx: Context; published: string | undefined }) {
+  const t = props.ctx.t
+  const [shown, setShown] = createSignal("")
+  createEffect(() => {
+    const ago = agoCount(props.published, Date.now())
+    const locale = props.ctx.locale.locale()
+    if (!ago) {
+      setShown("")
+      return
+    }
+    const final = agoText(ago, locale)
+    const still = ago.count === 0 || (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+    if (still) {
+      setShown(final)
+      return
+    }
+    const started = Date.now()
+    const duration = 700
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = () => {
+      const progress = Math.min(1, (Date.now() - started) / duration)
+      if (progress >= 1) return setShown(final)
+      const eased = 1 - (1 - progress) ** 3
+      setShown(agoText({ count: Math.round(ago.count * eased), unit: ago.unit }, locale, true))
+      timer = setTimeout(tick, 32)
+    }
+    tick()
+    onCleanup(() => clearTimeout(timer))
+  })
+  return <div class="oxm-updated">{shown() ? t("stat.updated", { when: shown() }) : ""}</div>
+}
+
 /** The catalogue's tags for a plugin (generation, Desktop, health), shared by Discover and Installed. */
 function ListingTags(props: { ctx: Context; item: CatalogueItem | undefined }) {
   const t = props.ctx.t
@@ -959,7 +995,6 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
   const published = () => signals()?.published || item().published
   const flags = () => signalTags(signals(), Date.now())
   const flagText = (id: SignalId) => flagTitle(t, locale(), signals(), published(), id)
-  const updated = () => agoCoarse(published(), Date.now(), locale())
   const tags = () => (
     <>
       <ListingTags ctx={ctx} item={item()} />
@@ -1003,8 +1038,8 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
             <span data-tone="warn">{t("discover.listedBy", { sources: listedBy(item()) })}</span>
           </Show>
         </div>
-        <Show when={updated()}>
-          <div class="oxm-updated">{t("stat.updated", { when: updated() })}</div>
+        <Show when={!item().git}>
+          <UpdatedRow ctx={ctx} published={published()} />
         </Show>
       </div>
       <div class="oxm-corner">

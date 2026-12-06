@@ -66,3 +66,15 @@ describe("limiter", () => {
     expect(await run(async () => "next")).toBe("next")
   })
 })
+
+describe("counted ages", () => {
+  test("an age is a count and a unit, and counting shows the number rather than 'today'", async () => {
+    const { agoCount, agoText } = await import("../src/gui/signals")
+    expect(agoCount(day(3), NOW)).toEqual({ count: 3, unit: "day" })
+    expect(agoCount(day(21), NOW)).toEqual({ count: 3, unit: "week" })
+    expect(agoCount(day(0), NOW)).toEqual({ count: 0, unit: "day" })
+    expect(agoText({ count: 0, unit: "day" }, "en")).toBe("today")
+    expect(agoText({ count: 0, unit: "day" }, "en", true)).toBe("0 days ago")
+    expect(agoText({ count: 2, unit: "month" }, "en", true)).toBe("2 months ago")
+  })
+})

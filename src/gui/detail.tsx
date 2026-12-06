@@ -11,6 +11,7 @@ import { openIntelligence } from "./intelligence"
 import { compactNumber, defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
 import { Markdown } from "./markdown"
+import { flowUp } from "./rise"
 import { listedBy, onlyAdded } from "./sources"
 
 /** `item` is the catalogue row it was opened from, when there is one: it says which sources list the plugin. */
@@ -147,7 +148,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
         </>
       }
     >
-      <div class="oxm-detail">
+      <div class="oxm-detail" ref={(element) => flowUp(element)}>
         <Show when={failure()}><StateMessage ctx={ctx} error text={failure()} action={t("retry")} run={() => void load(true)} /></Show>
         <Show when={detail()} fallback={<Show when={!failure()}><StateMessage ctx={ctx} busy text={t("loading")} /></Show>}>
           {(current) => (

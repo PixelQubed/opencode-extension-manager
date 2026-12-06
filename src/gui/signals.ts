@@ -32,12 +32,28 @@ export function signalTags(signals: PluginSignals | undefined, now: number): Sig
 
 /** "3 weeks ago", "14 months ago", "2 years ago": a publication date in the interface language, in coarse units. */
 export function agoCoarse(published: string | undefined, now: number, locale: string): string {
+  const ago = agoCount(published, now)
+  return ago ? agoText(ago, locale) : ""
+}
+
+export type AgoUnit = "day" | "week" | "month" | "year"
+export interface Ago {
+  readonly count: number
+  readonly unit: AgoUnit
+}
+
+/** A publication date as a count of coarse units: 3 days, 5 weeks, 14 months, 2 years. */
+export function agoCount(published: string | undefined, now: number): Ago | undefined {
   const days = ageDays(published, now)
-  if (days === undefined) return ""
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
-  if (days < 1) return format.format(0, "day")
-  if (days < 14) return format.format(-days, "day")
-  if (days < 60) return format.format(-Math.round(days / 7), "week")
-  if (days < 540) return format.format(-Math.round(days / 30), "month")
-  return format.format(-Math.round(days / 365), "year")
+  if (days === undefined) return undefined
+  if (days < 14) return { count: days, unit: "day" }
+  if (days < 60) return { count: Math.round(days / 7), unit: "week" }
+  if (days < 540) return { count: Math.round(days / 30), unit: "month" }
+  return { count: Math.round(days / 365), unit: "year" }
+}
+
+/** The words for an age: "today" and "yesterday" where the language has them, unless `counting` asks for the number. */
+export function agoText(ago: Ago, locale: string, counting = false): string {
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: counting ? "always" : "auto" })
+  return format.format(ago.count === 0 && !counting ? 0 : -ago.count, ago.unit)
 }

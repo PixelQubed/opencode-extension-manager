@@ -3,6 +3,20 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.7 (unreleased)
+
+### Changed
+
+- **Cards no longer grow while you scroll fast.** The "Updated" row, the tag row, the meta line and (on Installed) the
+  description keep their place whether or not the catalogue data has arrived. When the publication date arrives, its
+  number counts up to its value ("Updated 0 days ago" … "Updated 3 weeks ago") instead of the card resizing.
+- **The eye tilts and blinks when clicked**: it tilts to one side and the open eye blinks shut and open again, with no
+  squashing or pulsing.
+- **The details dialog flows up from the bottom and grows as it settles.** It uses the `translate`, `scale` and
+  `opacity` properties, so it stays centred by the host's own placement; reduced motion skips it.
+- **More room between the description and the divider**, a subtler inner glow, and the update arrow is the same size
+  as the eye.
+
 ## 1.0.6 (unreleased)
 
 ### Changed

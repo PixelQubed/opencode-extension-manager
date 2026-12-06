@@ -68,15 +68,15 @@ export const styles = `
 .oxm-item[data-tone]::before, .oxm-item[data-glow]::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow:
-    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 12%, transparent),
-    inset 0 14px 22px -15px color-mix(in srgb, var(--oxm-tone, ${muted}) 36%, transparent),
+    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 9%, transparent),
+    inset 0 14px 22px -15px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
     inset 0 -11px 17px -10px rgba(0, 0, 0, 0.42);
   transition: box-shadow 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before, .oxm-item[data-glow]:hover::before, .oxm-item[data-glow]:focus-within::before {
   box-shadow:
-    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
-    inset calc(var(--mx, 0) * -8px) calc(var(--my, 0) * -8px) 22px -7px color-mix(in srgb, var(--oxm-tone, ${muted}) 34%, transparent),
+    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 15%, transparent),
+    inset calc(var(--mx, 0) * -8px) calc(var(--my, 0) * -8px) 22px -7px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
     inset calc(var(--mx, 0) * 5px) calc(var(--my, 0) * 5px + 4px) 18px -8px rgba(0, 0, 0, 0.5);
 }
 /* No category known: a neutral glow, red when the plugin failed. */
@@ -120,13 +120,18 @@ export const styles = `
 .oxm-results[data-layout="grid"] .oxm-tags { gap: 3px; }
 .oxm-results[data-layout="grid"] .oxm-meta-line { gap: 1px 8px; font-size: 11px; }
 /* A faint rule between the description and the tag bubbles: soft at both edges, strongest in the middle */
-.oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags { position: relative; margin-top: 4px; padding-top: 8px; }
+.oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags { position: relative; margin-top: 8px; padding-top: 10px; }
 .oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags::before {
   content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 38%, transparent) 50%, transparent 100%);
 }
 /* "Updated …" always has a row to itself, under the category and figures */
-.oxm-updated { font-size: 11px; line-height: 1.3; color: ${muted}; min-width: 0; }
+.oxm-updated { font-size: 11px; line-height: 14px; min-height: 14px; color: ${muted}; min-width: 0; font-variant-numeric: tabular-nums; }
+/* Rows whose content arrives after the card is drawn keep their place, so a card never grows while it is scrolled past */
+.oxm-meta-line { min-height: 1.35em; }
+.oxm-results[data-layout="grid"] .oxm-tags { min-height: 18px; }
+.oxm-results[data-layout="grid"] .oxm-desc[data-reserve] { min-height: 2.7em; }
+.oxm-results[data-layout="list"] .oxm-desc[data-reserve] { min-height: 1.4em; }
 .oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-updated { padding-inline-end: 30px; }
 /* Controls: the view eye, or the update arrow and on/off switch, in the top right corner; the more-actions menu bottom right.
    In the list layout they sit in the row, in that order. */
@@ -167,22 +172,25 @@ export const styles = `
 .oxm-eye-menu > :not(.oxm-eye) { position: absolute; inset: 0; opacity: 0; display: flex; }
 .oxm-eye-menu > :not(.oxm-eye) * { width: 100%; height: 100%; min-width: 0; cursor: pointer; }
 .oxm-eye-menu:hover .oxm-eye, .oxm-eye-menu:focus-within .oxm-eye { transform: scale(1.3); color: var(--v2-text-text-base); }
-/* A pointer click leaves no box around the eye; only keyboard focus draws a ring. The eye winks and pulses as the menu opens. */
+/* A pointer click leaves no box around the eye; only keyboard focus draws a ring. As the menu opens the eye tilts to one side and blinks. */
 .oxm-eye-menu:has(:focus-visible) { outline: ${focus}; outline-offset: 1px; }
 .oxm-eye-menu :focus { outline: none; }
-.oxm-eye-menu:active .oxm-eye, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye { animation: oxm-pulse 460ms ease; }
-.oxm-eye-menu:active .oxm-eye-open, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-open { animation: oxm-wink 460ms ease; }
-@keyframes oxm-pulse { 0%, 100% { transform: scale(1.3); } 40% { transform: scale(1.62); } }
-@keyframes oxm-wink { 0%, 100% { transform: scaleY(1); } 38% { transform: scaleY(0.08); } 62% { transform: scaleY(0.08); } }
+.oxm-eye-menu:active .oxm-eye, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye { animation: oxm-tilt 640ms ease-in-out; }
+.oxm-eye-menu:active .oxm-eye-open, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-open { animation: oxm-blink-open 640ms ease-in-out; }
+.oxm-eye-menu:active .oxm-eye-shut, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-shut { animation: oxm-blink-shut 640ms ease-in-out; }
+/* Only the middle of each animation is written; the start and end are the eye as it already is. */
+@keyframes oxm-tilt { 35%, 65% { transform: scale(1.3) rotate(-13deg); } }
+@keyframes oxm-blink-open { 38%, 58% { opacity: 0; } }
+@keyframes oxm-blink-shut { 38%, 58% { opacity: 1; } }
 /* The update icon: an amber arrow with a thickening running down its shaft, as if it were downloading; no button chrome */
 .oxm-update {
-  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; background: none;
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; background: none;
   color: var(--oxm-amber, ${warn}); opacity: 0.72; cursor: pointer; border-radius: 6px; transition: transform 200ms ease, opacity 200ms ease;
 }
 .oxm-update:hover, .oxm-update:focus-visible { transform: scale(1.12); opacity: 1; }
 .oxm-update:focus-visible { outline: ${focus}; outline-offset: 1px; }
 .oxm-update:disabled { opacity: 0.45; cursor: default; }
-.oxm-update svg { overflow: visible; width: 15px; height: 15px; }
+.oxm-update svg { overflow: visible; width: 18px; height: 18px; }
 .oxm-dl-shaft rect { transform-box: fill-box; transform-origin: center; animation: oxm-thick 1.7s ease-in-out infinite; }
 .oxm-dl-shaft rect:nth-child(2) { animation-delay: 0.18s; }
 .oxm-dl-shaft rect:nth-child(3) { animation-delay: 0.36s; }
