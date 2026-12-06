@@ -3,6 +3,20 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## Unreleased
+
+### Fixed
+
+- **Discover's grid no longer leaves holes on wide pages.** Each chunk of 12 cards is a grid of its own, so with eight
+  columns every chunk ended in a row of four and four empty cells (and five or seven columns did the same). A grid chunk
+  is now a whole number of rows, from the column count read from the width of the results box.
+
+### Added
+
+- **Cards can be asked to be larger.** The grid reads an optional `--wide-mode-card-min` property, set by a page layout
+  enhancer such as Wide Mode, and uses it as the least card width (never so large that two columns stop fitting). Without
+  the property the cards are 250px at the least, as before.
+
 ## 1.1.0 (unreleased)
 
 The 1.0.x work, brought together, and the first stable release of the manager.

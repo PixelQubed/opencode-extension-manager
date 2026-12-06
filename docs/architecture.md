@@ -133,8 +133,9 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     cached). npm pages through its ranking 250 raw results at a time; added sources are read whole; OpenDock, which
     has no offset and caps a request at 50, is walked as slices by category, compatibility filter and sort, without
     repeats, so it reaches more but not necessarily all (the list says so when it ends short). The window draws rows
-    in chunks of 12 and replaces far chunks with an empty box of their measured height (`windowed.tsx`), so a long
-    list keeps few rows on the page and requests icons and row signals only for rows about to be seen. Row signals
+    in chunks of 12 (in the grid, the smallest whole number of rows that holds 12, from the column count read from the
+    results box and the optional `--wide-mode-card-min` card size; `chunks.ts`) and replaces far chunks with an empty box
+    of their measured height (`windowed.tsx`), so a long list keeps few rows on the page and requests icons and row signals only for rows about to be seen. Row signals
     (`Catalogue.signals`: npm deprecation and install scripts, OpenDock archived and newest publication date) are
     asked per drawn row, four at a time, from the caches the details dialog uses; unknown is never shown as a
     problem.
