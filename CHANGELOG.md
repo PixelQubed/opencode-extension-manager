@@ -3,6 +3,20 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.5 (unreleased)
+
+### Changed
+
+- **The eye is the more-options menu.** The separate dots button is gone. The host's own menu button lies over the eye,
+  invisible, so clicking the eye opens the menu, it takes the keyboard focus and is named for assistive technology, and
+  the eye grows when pointed at. Installed cards keep their full menu; Discover cards get details (or the Git install),
+  the plugin report and the package page.
+- **The update arrow moved to the bottom right corner and was redrawn.** Fixed an asymmetry: the arrowhead was drawn
+  with a dash pattern that cut its right arm short. The underscore beneath the arrow is gone, the shaft is longer, and
+  its glow is removed.
+- **A softer amber.** The colour is less intense and the ember at the bottom of a card with an update is about half as
+  strong.
+
 ## 1.0.4 (unreleased)
 
 ### Changed

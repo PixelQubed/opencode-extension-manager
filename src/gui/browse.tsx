@@ -5,7 +5,7 @@
  * one bordered card holding the rows. Colours come from the host's theme tokens only.
  */
 import { For, Show } from "solid-js"
-import { Store, type Context, type UiIconProps } from "@opencode/plugin/gui"
+import { Store, type Context, type UiIconProps, type UiMenuEntry } from "@opencode/plugin/gui"
 import { Schema } from "effect"
 import type { CatalogueItem, Category } from "../types"
 import { createLookup } from "./lookup"
@@ -128,8 +128,23 @@ export function EyeIcon() {
 }
 
 /**
- * The update icon: an amber arrow that looks like it is downloading, a thickening running down its shaft over and
- * over. It is a plain icon (the label is its tooltip and its accessible name) but clicking it starts the update.
+ * The eye as the card's more-options menu. The picture is the eye above; the host's own menu button lies over it, invisible,
+ * so it opens the menu, takes the keyboard focus and is named for assistive technology. (The host's icon set has no closed
+ * eye to give its button, which is why the picture is drawn here.)
+ */
+export function EyeMenu(props: { ctx: Context; label: string; items: readonly UiMenuEntry[] }) {
+  const Menu = props.ctx.ui.Menu
+  return (
+    <span class="oxm-eye-menu">
+      <EyeIcon />
+      <Menu label={props.label} items={props.items} placement="bottom-end" />
+    </span>
+  )
+}
+
+/**
+ * The update icon: a plain amber arrow, no box and no glow, with a thickening running down its shaft and into its head
+ * over and over, as if it were downloading. The label is its tooltip and accessible name; clicking it starts the update.
  */
 export function UpdateIcon(props: { label: string; disabled?: boolean; onClick: () => void }) {
   return (
@@ -146,12 +161,12 @@ export function UpdateIcon(props: { label: string; disabled?: boolean; onClick: 
     >
       <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <g class="oxm-dl-shaft" fill="currentColor" stroke="none">
-          <rect x="7.1" y="1.6" width="1.8" height="2.3" rx="0.9" />
-          <rect x="7.1" y="3.9" width="1.8" height="2.3" rx="0.9" />
-          <rect x="7.1" y="6.2" width="1.8" height="2.3" rx="0.9" />
+          <rect x="7.1" y="1.8" width="1.8" height="2.2" rx="0.9" />
+          <rect x="7.1" y="3.9" width="1.8" height="2.2" rx="0.9" />
+          <rect x="7.1" y="6" width="1.8" height="2.2" rx="0.9" />
+          <rect x="7.1" y="8.1" width="1.8" height="2.2" rx="0.9" />
         </g>
-        <path class="oxm-dl-head" d="M4.6 8.1 8 11.5l3.4-3.4" />
-        <path class="oxm-dl-base" d="M3 14h10" />
+        <path class="oxm-dl-head" d="M4.8 8.4 8 11.6l3.2-3.2" />
       </svg>
     </button>
   )

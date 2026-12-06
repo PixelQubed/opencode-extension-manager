@@ -12,7 +12,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, PluginSignals, SearchInput, SearchResult, SourceStatus } from "../types"
-import { CategoryStrip, EyeIcon, GridGlyph, UpdateIcon, openOnClick, releasePointer, trackPointer, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
+import { CategoryStrip, EyeMenu, GridGlyph, UpdateIcon, openOnClick, releasePointer, trackPointer, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
 import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
@@ -444,13 +444,10 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
     </>
   )
 
-  /** Top right: the update arrow (when there is an update) and the on/off switch. */
+  /** Top right: the eye, which holds the more-options menu, and the on/off switch. */
   const corner = () => (
     <div class="oxm-corner">
-      <Show when={latest() && entry().kind === "npm"}>
-        <UpdateIcon label={t("entry.updateShort", { version: latest() })} disabled={busy()} onClick={() => void confirmUpdate()} />
-      </Show>
-      <EyeIcon />
+      <EyeMenu ctx={ctx} label={t("moreFor", { name: label() })} items={menu()} />
       <Show
         when={!entry().self && entry().id}
         fallback={
@@ -470,15 +467,13 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
     </div>
   )
 
-  /** Bottom right: more actions, its button swinging gently so it is found. */
+  /** Bottom right: the update arrow, when there is an update. */
   const actions = () => (
-    <div class="oxm-actions">
-      <span class="oxm-more-grow">
-        <span class="oxm-pendulum">
-          <ui.Menu label={t("moreFor", { name: label() })} items={menu()} />
-        </span>
-      </span>
-    </div>
+    <Show when={latest() && entry().kind === "npm"}>
+      <div class="oxm-actions">
+        <UpdateIcon label={t("entry.updateShort", { version: latest() })} disabled={busy()} onClick={() => void confirmUpdate()} />
+      </div>
+    </Show>
   )
 
   return (
@@ -893,6 +888,12 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
       ? openGitInstall(ctx, model, item())
       : openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
   const gen = () => generationTag(t, item())
+  /** The eye's menu: the details (or the Git install), the plugin report and the package page. */
+  const menu = (): UiMenuEntry[] => [
+    { label: item().git ? t("git.install") : t("menu.details"), icon: item().git ? "download" : "eye", onSelect: inspect },
+    { label: t("intelligence.button"), icon: "checklist", onSelect: () => openIntelligence(ctx, model, { name: item().git ?? item().name }) },
+    ...(item().git ? [] : ([{ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${item().name}`) }] as UiMenuEntry[])),
+  ]
   // Deprecation, install scripts, archived and upkeep: asked per row, and only once the row is drawn (the list is windowed).
   const signals = createLookup(
     () => (item().git ? undefined : item().name),
@@ -963,7 +964,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
         </div>
       </div>
       <div class="oxm-corner">
-        <EyeIcon />
+        <EyeMenu ctx={ctx} label={t("moreFor", { name: item().title || item().name })} items={menu()} />
       </div>
     </article>
   )

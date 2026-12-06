@@ -64,7 +64,7 @@ export const styles = `
    (--mx and --my, set by trackPointer) in opposite directions at different rates, so the card looks a little parallaxed.
    At rest the colour sits along the top edge; on hover it spreads evenly. Both states hold the same three shadows, so the
    change animates. */
-.oxm-item { --oxm-amber: #ffa00a; }
+.oxm-item { --oxm-amber: #e8a42a; }
 .oxm-item[data-tone]::before, .oxm-item[data-glow]::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow:
@@ -123,10 +123,9 @@ export const styles = `
    In the list layout they sit in the row, in that order. */
 .oxm-corner { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .oxm-results[data-layout="grid"] .oxm-corner { position: absolute; top: 8px; inset-inline-end: 10px; z-index: 1; }
-.oxm-results[data-layout="grid"] .oxm-item-head { padding-inline-end: 28px; }
-.oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-item-head { padding-inline-end: 66px; }
-.oxm-results[data-layout="grid"] .oxm-item[data-update] .oxm-item-head { padding-inline-end: 90px; }
-.oxm-results[data-layout="grid"] .oxm-actions { position: absolute; inset-inline-end: 8px; bottom: 7px; }
+.oxm-results[data-layout="grid"] .oxm-item-head { padding-inline-end: 32px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-item-head { padding-inline-end: 70px; }
+.oxm-results[data-layout="grid"] .oxm-actions { position: absolute; inset-inline-end: 10px; bottom: 8px; }
 .oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-item-spec { padding-inline-end: 30px; }
 .oxm-results[data-layout="grid"] .oxm-item[data-installed] { padding-bottom: 14px; }
 .oxm-item { cursor: pointer; }
@@ -154,41 +153,38 @@ export const styles = `
 .oxm-item:hover .oxm-eye, .oxm-item:focus-within .oxm-eye { color: var(--v2-text-text-base); transform: scale(1.08); }
 .oxm-item:hover .oxm-eye-shut, .oxm-item:focus-within .oxm-eye-shut { opacity: 0; }
 .oxm-item:hover .oxm-eye-open, .oxm-item:focus-within .oxm-eye-open { opacity: 1; transform: scaleY(1); }
+/* The eye is the more-options menu: the host's menu button lies over the picture, invisible, and the eye grows when pointed at */
+.oxm-eye-menu { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; }
+.oxm-eye-menu > :not(.oxm-eye) { position: absolute; inset: 0; opacity: 0; display: flex; }
+.oxm-eye-menu > :not(.oxm-eye) * { width: 100%; height: 100%; min-width: 0; cursor: pointer; }
+.oxm-eye-menu:hover .oxm-eye, .oxm-eye-menu:focus-within .oxm-eye { transform: scale(1.3); color: var(--v2-text-text-base); }
+.oxm-eye-menu:focus-within { outline: ${focus}; outline-offset: 1px; }
 /* The update icon: an amber arrow with a thickening running down its shaft, as if it were downloading; no button chrome */
 .oxm-update {
-  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; background: none;
-  color: var(--oxm-amber, ${warn}); cursor: pointer; border-radius: 6px; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--oxm-amber, ${warn}) 55%, transparent));
-  transition: transform 200ms ease, filter 240ms ease;
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: none;
+  color: var(--oxm-amber, ${warn}); cursor: pointer; border-radius: 6px; transition: transform 200ms ease, color 200ms ease;
 }
-.oxm-update:hover, .oxm-update:focus-visible { transform: scale(1.14); filter: drop-shadow(0 0 7px color-mix(in srgb, var(--oxm-amber, ${warn}) 80%, transparent)); }
+.oxm-update:hover, .oxm-update:focus-visible { transform: scale(1.14); }
 .oxm-update:focus-visible { outline: ${focus}; outline-offset: 1px; }
-.oxm-update:disabled { opacity: 0.45; cursor: default; filter: none; }
+.oxm-update:disabled { opacity: 0.45; cursor: default; }
 .oxm-update svg { overflow: visible; }
 .oxm-dl-shaft rect { transform-box: fill-box; transform-origin: center; animation: oxm-thick 1.7s ease-in-out infinite; }
 .oxm-dl-shaft rect:nth-child(2) { animation-delay: 0.18s; }
 .oxm-dl-shaft rect:nth-child(3) { animation-delay: 0.36s; }
-.oxm-dl-head { stroke-dasharray: 8; animation: oxm-head 1.7s ease-in-out infinite; animation-delay: 0.54s; }
-.oxm-dl-base { opacity: 0.85; }
-.oxm-item:hover .oxm-dl-shaft rect, .oxm-item:hover .oxm-dl-head { animation-duration: 1.1s; }
-@keyframes oxm-thick { 0%, 55%, 100% { transform: scaleX(1); opacity: 0.8; } 22% { transform: scaleX(2.5); opacity: 1; } }
-@keyframes oxm-head { 0%, 55%, 100% { stroke-width: 1.3; opacity: 0.8; } 22% { stroke-width: 2.4; opacity: 1; } }
+.oxm-dl-shaft rect:nth-child(4) { animation-delay: 0.54s; }
+.oxm-dl-head { animation: oxm-head 1.7s ease-in-out infinite; animation-delay: 0.72s; }
+.oxm-item:hover .oxm-dl-shaft rect, .oxm-item:hover .oxm-dl-head { animation-duration: 1.2s; }
+@keyframes oxm-thick { 0%, 50%, 100% { transform: scaleX(1); opacity: 0.75; } 20% { transform: scaleX(2.2); opacity: 1; } }
+@keyframes oxm-head { 0%, 50%, 100% { stroke-width: 1.3; opacity: 0.75; } 20% { stroke-width: 2.2; opacity: 1; } }
 /* An update waiting: a saturated amber ember rising a short way from the bottom of the card, pulsing slowly */
 .oxm-item[data-update]::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transform-origin: 50% 100%;
   background:
-    radial-gradient(64% 36% at 50% 112%, color-mix(in srgb, var(--oxm-amber) 58%, transparent) 0%, color-mix(in srgb, var(--oxm-amber) 20%, transparent) 50%, transparent 78%),
-    radial-gradient(34% 26% at 28% 110%, color-mix(in srgb, var(--oxm-amber) 38%, transparent) 0%, transparent 74%);
+    radial-gradient(60% 30% at 50% 112%, color-mix(in srgb, var(--oxm-amber) 30%, transparent) 0%, color-mix(in srgb, var(--oxm-amber) 10%, transparent) 50%, transparent 78%);
   animation: oxm-ember 3.2s ease-in-out infinite;
 }
 .oxm-item[data-update]:hover::after { animation-duration: 2.1s; }
-/* The more-actions button: it swings between smaller and bigger like a pendulum while the pointer is on the card, and grows
-   when it is itself pointed at */
-.oxm-more-grow { display: inline-flex; transition: transform 240ms cubic-bezier(0.34, 1.5, 0.64, 1); }
-.oxm-more-grow:hover, .oxm-more-grow:focus-within { transform: scale(1.4); }
-.oxm-pendulum { display: inline-flex; }
-.oxm-item:hover .oxm-pendulum, .oxm-item:focus-within .oxm-pendulum { animation: oxm-pendulum 1.5s ease-in-out infinite alternate; }
-@keyframes oxm-ember { 0%, 100% { opacity: 0.55; transform: scaleY(0.78) scaleX(0.96); } 45% { opacity: 1; transform: scaleY(1.02) scaleX(1); } 70% { opacity: 0.82; transform: scaleY(0.92); } }
-@keyframes oxm-pendulum { from { transform: scale(0.88); } to { transform: scale(1.2); } }
+@keyframes oxm-ember { 0%, 100% { opacity: 0.5; transform: scaleY(0.8); } 50% { opacity: 0.95; transform: scaleY(1); } }
 @keyframes oxm-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @keyframes oxm-slide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 /* The rest of the page eases too: banners and messages arrive, tags and chips pop in, tab buttons and fields ease on change */
