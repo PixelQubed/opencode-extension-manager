@@ -3,6 +3,25 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.0 (unreleased)
+
+The 0.3.0–0.9.0 work below, built one version at a time, is the 1.0.0 feature set; this version adds no code beyond
+them. It is **not published and not yet qualified in a real OpenCode Desktop**: the checks run are the unit and
+integration tests, the typecheck and the build (`bun run check`), a Solid harness for the windowed list, a static
+mock for the category line, and live calls for OpenDock avatars and row signals.
+
+- Discover reaches past 50 plugins with infinite scroll and a windowed list (0.3.0–0.5.0).
+- Plugin icons fall back to the owner's GitHub avatar read from the plugin's OpenDock page (0.6.0).
+- Each card carries a faint category line instead of a coloured icon (0.7.0).
+- Rows show deprecation, install scripts, archived state and upkeep (0.8.0), and the bridge forwards the search offset
+  (0.8.1).
+- Plugin sets can be exported and imported (0.9.0).
+
+Known limits: OpenDock caps a request at 50 and has no offset, so its reach is wide but not guaranteed complete (the
+list says so when it ends short); Installed rows have no category data, so no category line; browser find reaches only
+drawn rows; the export and import dialogs, clipboard and file download have not been exercised inside Desktop.
+Install instructions and `docs/release.md` still name 0.2.0-rc.2 until a release is approved.
+
 ## 0.9.0 (unreleased)
 
 ### Added
