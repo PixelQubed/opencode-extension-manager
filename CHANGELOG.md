@@ -3,6 +3,25 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.6 (unreleased)
+
+### Changed
+
+- **Installed cards carry the same information as Discover cards**: the description, the generation, Desktop and health
+  tags, the category with monthly downloads and stars, and "Updated …" (now capitalised) on a row of its own beneath
+  them, on both tabs. The details come from the catalogue entry, which the signals lookup now returns with the
+  repository address.
+- **Scoped package names are resolved to plugin names**: `@plannotator/opencode` is shown as Plannotator,
+  `@chenlongapps/opencode-token-usage` as Token Usage. A real catalogue title is kept; the package name stays in the
+  tooltip.
+- **The eye menu has shortcuts**: Install (or Uninstall, when it is installed) on Discover, Uninstall on Installed, and
+  Go to source on both, which opens the repository and is disabled when none is known.
+- **Clicking the eye leaves no box around it**; it pulses and winks instead. Keyboard focus still draws a ring.
+- **The eye keeps its place beside the switch**: its box can no longer be squeezed by the flex row while it animates.
+- **A faint divider** runs between the description and the tag bubbles, soft at the edges and strongest in the middle.
+- **The inner shadow is larger and stronger**, and the amber glow on cards with an update is gone.
+- **The update arrow is subtler**: smaller, less saturated, dimmer until pointed at.
+
 ## 1.0.5 (unreleased)
 
 ### Changed

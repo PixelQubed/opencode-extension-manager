@@ -44,7 +44,7 @@ export function trimReadme(raw: string): { text: string; truncated: boolean } {
   return { text: `${cut > README_LIMIT * 0.75 ? head.slice(0, cut) : head}\n\n…`, truncated: true }
 }
 
-function repositoryUrl(value: unknown): string {
+export function repositoryUrl(value: unknown): string {
   const raw = typeof value === "string" ? value : str((value as Record<string, unknown> | undefined)?.url)
   return raw
     .replace(/^git\+/, "")
@@ -204,7 +204,7 @@ export class NpmClient {
   }
 
   /** What the latest version says about its own safety: a deprecation message and the scripts npm runs on install. */
-  async safety(name: string): Promise<{ version: string; deprecated: string; installScripts: string[] }> {
+  async safety(name: string): Promise<{ version: string; deprecated: string; installScripts: string[]; description: string; repository: string }> {
     const response = await request(SOURCE, `${this.registry}/${encodeName(name)}/latest`, { timeoutMs: 8_000 }, this.fetchImpl)
     const body = (await readJson(SOURCE, response)) as Record<string, unknown>
     const scripts = (body.scripts && typeof body.scripts === "object" ? body.scripts : {}) as Record<string, unknown>
@@ -212,6 +212,8 @@ export class NpmClient {
       version: str(body.version),
       deprecated: str(body.deprecated),
       installScripts: INSTALL_SCRIPTS.filter((script) => typeof scripts[script] === "string" && (scripts[script] as string).trim() !== ""),
+      description: str(body.description),
+      repository: repositoryUrl(body.repository),
     }
   }
 

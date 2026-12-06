@@ -547,6 +547,9 @@ export class Catalogue {
         archived: plugin?.archived === true,
         category: plugin?.item.category ?? "",
         categoryLabel: plugin?.item.categoryLabel ?? "",
+        description: plugin?.item.description || safety?.description || "",
+        repository: plugin?.repository || safety?.repository || "",
+        listing: plugin?.item ?? null,
       }
     })
   }

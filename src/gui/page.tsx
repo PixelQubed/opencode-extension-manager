@@ -27,6 +27,7 @@ import { openSelf } from "./self"
 import { agoCoarse, signalTags, type SignalId } from "./signals"
 import { Windowed } from "./windowed"
 import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
+import { displayName } from "./names"
 import { INSTALLED_FILTERS, filterCatalogue, filterInstalled, preferredSource } from "./filters"
 
 type Sort = NonNullable<SearchInput["sort"]>
@@ -346,8 +347,8 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   const busy = () => Boolean(model.busy())
   const label = () => (entry().kind === "local" ? fileName(entry().name.replace(/[\\/]+$/, "")) : entry().name)
   const locale = () => ctx.locale.locale()
-  // The category, publication date and safety flags come from the catalogue, asked once the card is drawn; a plugin the
-  // catalogue does not know simply has none of them.
+  // The listing (description, category, downloads), publication date and safety flags come from the catalogue, asked
+  // once the card is drawn; a plugin the catalogue does not know simply has none of them.
   const signals = createLookup(
     () => (entry().kind === "npm" ? entry().name : undefined),
     (name) => model.signals(name),
@@ -355,6 +356,10 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   const category = () => categoryOf({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" })
   const flags = () => signalTags(signals(), Date.now())
   const updated = () => agoCoarse(signals()?.published, Date.now(), locale())
+  const listing = () => signals()?.listing ?? undefined
+  const description = () => signals()?.description ?? ""
+  const shownName = () => displayName(label(), listing()?.title)
+  const source = () => webUrl(signals()?.repository)
 
   async function confirmUpdate() {
     const version = latest()
@@ -380,16 +385,7 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
     if (confirmed) await model.mutate(t("menu.pin", { version }), (bridge) => bridge.setVersion({ key: entry().key, spec: entry().spec, version }))
   }
 
-  async function confirmRemove() {
-    const local = entry().kind === "local"
-    const confirmed = await ctx.dialogs.confirm({
-      title: t("remove.title", { name: label() }),
-      description: local ? t("remove.local", { file: entry().file }) : t("remove.description", { spec: entry().spec, file: entry().file }),
-      confirm: t("remove.confirm"),
-      danger: true,
-    })
-    if (confirmed) await model.mutate(t("menu.remove"), (bridge) => bridge.remove({ key: entry().key, spec: entry().spec }))
-  }
+  const confirmRemove = () => confirmRemoveEntry(ctx, model, entry(), shownName())
 
   const toggle = (enabled: boolean) => void model.mutate(t("entry.enable"), (bridge) => bridge.setEnabled({ id: entry().id, enabled }))
 
@@ -403,10 +399,11 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
     }
     items.push({ label: t("intelligence.button"), icon: "checklist", onSelect: () => openIntelligence(ctx, model, { name: entry().name, key: entry().key }) })
     if (entry().kind === "npm") items.push({ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${entry().name}`) })
+    if (entry().kind === "npm") items.push({ label: t("menu.source"), icon: "code", disabled: !source(), onSelect: () => ctx.system.openExternal(source()) })
     if (ctx.desktop) items.push({ label: t("menu.reveal"), icon: "folder", onSelect: () => void ctx.desktop?.reveal(entry().file) })
     items.push({ type: "separator" })
     if (entry().self) items.push({ label: t("self.menu"), icon: "circle-ban-sign", onSelect: () => openSelf(ctx, model, entry()) })
-    else items.push({ label: t("menu.remove"), icon: "trash", disabled: busy(), onSelect: () => void confirmRemove() })
+    else items.push({ label: t("menu.uninstall"), icon: "trash", disabled: busy(), onSelect: () => void confirmRemove() })
     return items
   }
 
@@ -440,6 +437,7 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
       <Show when={entry().self}>
         <Tag tone="accent">{t("tag.self")}</Tag>
       </Show>
+      <ListingTags ctx={ctx} item={listing()} />
       <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagTitle(t, locale(), signals(), signals()?.published, flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
     </>
   )
@@ -447,7 +445,7 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   /** Top right: the eye, which holds the more-options menu, and the on/off switch. */
   const corner = () => (
     <div class="oxm-corner">
-      <EyeMenu ctx={ctx} label={t("moreFor", { name: label() })} items={menu()} />
+      <EyeMenu ctx={ctx} label={t("moreFor", { name: shownName() })} items={menu()} />
       <Show
         when={!entry().self && entry().id}
         fallback={
@@ -493,22 +491,26 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
       <div class="oxm-item-body">
         <div class="oxm-item-head">
           <button type="button" class="oxm-item-name" title={entry().spec} onClick={inspect}>
-            {label()}
+            {shownName()}
           </button>
           <Show when={props.layout === "list"}>{tags()}</Show>
         </div>
+        <Show when={description()}>
+          <p class="oxm-desc">{description()}</p>
+        </Show>
         <Show when={props.layout === "grid"}>
           <div class="oxm-tags">{tags()}</div>
         </Show>
-        <Show when={category() || updated()}>
+        <Show when={category() || stats(t, locale(), listing(), false).length > 0}>
           <div class="oxm-meta-line">
             <Show when={category()}>
               <span class="oxm-category" data-tone={categoryTone({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" })}>{signals()?.categoryLabel}</span>
             </Show>
-            <Show when={updated()}>
-              <span>{t("stat.updated", { when: updated() })}</span>
-            </Show>
+            <For each={stats(t, locale(), listing(), false)}>{(stat) => <span>{stat}</span>}</For>
           </div>
+        </Show>
+        <Show when={updated()}>
+          <div class="oxm-updated">{t("stat.updated", { when: updated() })}</div>
         </Show>
         <Show when={entry().status === "failed" && entry().error}>
           <p class="oxm-item-error" title={entry().error}>{entry().error}</p>
@@ -860,6 +862,53 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
   )
 }
 
+/** An address safe to open from a menu: only http(s) pages, never a script or a local path. */
+function webUrl(value: string | undefined): string {
+  return value && /^https?:\/\//i.test(value) ? value : ""
+}
+
+/** Removes an entry from the config after asking; the same dialog from the Installed tab and from the Discover eye. */
+async function confirmRemoveEntry(ctx: Context, model: Model, entry: InstalledEntry, name: string) {
+  const t = ctx.t
+  const local = entry.kind === "local"
+  const confirmed = await ctx.dialogs.confirm({
+    title: t("remove.title", { name }),
+    description: local ? t("remove.local", { file: entry.file }) : t("remove.description", { spec: entry.spec, file: entry.file }),
+    confirm: t("remove.confirm"),
+    danger: true,
+  })
+  if (confirmed) await model.mutate(t("menu.remove"), (bridge) => bridge.remove({ key: entry.key, spec: entry.spec }))
+}
+
+/** The figures under a card's tags: downloads and stars, plus the version on Discover. The same words on both tabs. */
+function stats(t: Context["t"], locale: string, item: CatalogueItem | undefined, withVersion: boolean): string[] {
+  const parts: string[] = []
+  if (!item) return parts
+  if (item.downloadsMonth !== undefined) parts.push(t("stat.downloads", { count: compactNumber(item.downloadsMonth, locale) }))
+  if (item.stars) parts.push(t("stat.stars", { count: compactNumber(item.stars, locale) }))
+  if (withVersion && item.version) parts.push(`v${item.version.replace(/^v/, "")}`)
+  return parts
+}
+
+/** The catalogue's tags for a plugin (generation, Desktop, health), shared by Discover and Installed. */
+function ListingTags(props: { ctx: Context; item: CatalogueItem | undefined }) {
+  const t = props.ctx.t
+  const gen = () => (props.item ? generationTag(t, props.item) : undefined)
+  return (
+    <>
+      <Show when={gen()}>{(tag) => <Tag tone={tag().tone} title={tag().title}>{tag().label}</Tag>}</Show>
+      <Show when={props.item?.desktop}>
+        <Tag tone="accent" title={t("tag.desktop.title")}>{t("tag.desktop")}</Tag>
+      </Show>
+      <Show when={props.item && props.item.health !== "unknown"}>
+        <Tag tone={props.item!.health === "ok" ? "success" : props.item!.health === "warn" ? "warn" : "danger"} title={t("tag.health.title")}>
+          {t(`health.${props.item!.health}`)}
+        </Tag>
+      </Show>
+    </>
+  )
+}
+
 /** What a row's safety flag says in its tooltip; the same words on both tabs. */
 function flagTitle(t: Context["t"], locale: string, signals: PluginSignals | undefined, published: string | undefined, id: SignalId): string {
   if (id === "deprecated") return t("tag.deprecated.title", { reason: signals?.deprecated ?? "" })
@@ -887,13 +936,21 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
     item().git
       ? openGitInstall(ctx, model, item())
       : openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
-  const gen = () => generationTag(t, item())
-  /** The eye's menu: the details (or the Git install), the plugin report and the package page. */
-  const menu = (): UiMenuEntry[] => [
-    { label: item().git ? t("git.install") : t("menu.details"), icon: item().git ? "download" : "eye", onSelect: inspect },
-    { label: t("intelligence.button"), icon: "checklist", onSelect: () => openIntelligence(ctx, model, { name: item().git ?? item().name }) },
-    ...(item().git ? [] : ([{ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${item().name}`) }] as UiMenuEntry[])),
-  ]
+  const shownName = () => displayName(item().name, item().title)
+  const installedEntry = () => model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase())
+  const source = () => webUrl(item().git ? item().page : signals()?.repository)
+  /** The eye's menu: install (or uninstall), the details, the plugin report, the package page and the source. */
+  const menu = (): UiMenuEntry[] => {
+    const entry = installedEntry()
+    const items: UiMenuEntry[] = []
+    if (entry && !entry.self) items.push({ label: t("menu.uninstall"), icon: "trash", disabled: Boolean(model.busy()), onSelect: () => void confirmRemoveEntry(ctx, model, entry, shownName()) })
+    else if (!entry) items.push({ label: t("menu.install"), icon: "download", onSelect: inspect })
+    if (!item().git) items.push({ label: t("menu.details"), icon: "eye", onSelect: inspect })
+    items.push({ label: t("intelligence.button"), icon: "checklist", onSelect: () => openIntelligence(ctx, model, { name: item().git ?? item().name }) })
+    if (!item().git) items.push({ label: t("menu.open"), icon: "square-arrow-top-right", onSelect: () => ctx.system.openExternal(`https://www.npmjs.com/package/${item().name}`) })
+    items.push({ label: t("menu.source"), icon: "code", disabled: !source(), onSelect: () => ctx.system.openExternal(source()) })
+    return items
+  }
   // Deprecation, install scripts, archived and upkeep: asked per row, and only once the row is drawn (the list is windowed).
   const signals = createLookup(
     () => (item().git ? undefined : item().name),
@@ -902,26 +959,10 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
   const published = () => signals()?.published || item().published
   const flags = () => signalTags(signals(), Date.now())
   const flagText = (id: SignalId) => flagTitle(t, locale(), signals(), published(), id)
-  const stats = () => {
-    const parts: string[] = []
-    if (item().downloadsMonth !== undefined) parts.push(t("stat.downloads", { count: compactNumber(item().downloadsMonth!, locale()) }))
-    if (item().stars) parts.push(t("stat.stars", { count: compactNumber(item().stars!, locale()) }))
-    if (item().version) parts.push(`v${item().version!.replace(/^v/, "")}`)
-    const when = agoCoarse(published(), Date.now(), locale())
-    if (when) parts.push(t("stat.updated", { when }))
-    return parts
-  }
+  const updated = () => agoCoarse(published(), Date.now(), locale())
   const tags = () => (
     <>
-      <Show when={gen()}>{(tag) => <Tag tone={tag().tone} title={tag().title}>{tag().label}</Tag>}</Show>
-      <Show when={item().desktop}>
-        <Tag tone="accent" title={t("tag.desktop.title")}>{t("tag.desktop")}</Tag>
-      </Show>
-      <Show when={item().health !== "unknown"}>
-        <Tag tone={item().health === "ok" ? "success" : item().health === "warn" ? "warn" : "danger"} title={t("tag.health.title")}>
-          {t(`health.${item().health}`)}
-        </Tag>
-      </Show>
+      <ListingTags ctx={ctx} item={item()} />
       <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagText(flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
       <Show when={item().git}>
         <Tag tone="info">{t("sources.kind.git")}</Tag>
@@ -940,7 +981,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
       <div class="oxm-item-body">
         <div class="oxm-item-head">
           <button type="button" class="oxm-item-name" title={item().name} onClick={inspect}>
-            {item().title || item().name}
+            {shownName()}
           </button>
           <Show when={props.layout === "list"}>{tags()}</Show>
         </div>
@@ -954,7 +995,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
           <Show when={item().categoryLabel}>
             <span class="oxm-category" data-tone={categoryTone(item())}>{item().categoryLabel}</span>
           </Show>
-          <For each={stats()}>{(stat) => <span>{stat}</span>}</For>
+          <For each={stats(t, locale(), item(), true)}>{(stat) => <span>{stat}</span>}</For>
           <Show when={item().title && item().title !== item().name && props.layout === "list"}>
             <span class="oxm-mono">{item().name}</span>
           </Show>
@@ -962,9 +1003,12 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
             <span data-tone="warn">{t("discover.listedBy", { sources: listedBy(item()) })}</span>
           </Show>
         </div>
+        <Show when={updated()}>
+          <div class="oxm-updated">{t("stat.updated", { when: updated() })}</div>
+        </Show>
       </div>
       <div class="oxm-corner">
-        <EyeMenu ctx={ctx} label={t("moreFor", { name: item().title || item().name })} items={menu()} />
+        <EyeMenu ctx={ctx} label={t("moreFor", { name: shownName() })} items={menu()} />
       </div>
     </article>
   )

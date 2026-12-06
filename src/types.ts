@@ -106,6 +106,12 @@ export interface PluginSignals {
   /** OpenDock's category of the plugin, so a configured plugin can wear its category's colour too; empty when unknown. */
   readonly category: string
   readonly categoryLabel: string
+  /** What the plugin does: OpenDock's description, else the package's own; empty when unknown. */
+  readonly description: string
+  /** The source repository (an https address), from OpenDock or the package; empty when unknown. */
+  readonly repository: string
+  /** OpenDock's whole listing of the plugin, so a configured plugin can show what a catalogue row shows; null when not listed. */
+  readonly listing: CatalogueItem | null
 }
 
 /** The answer to adding, editing or removing a source. */
