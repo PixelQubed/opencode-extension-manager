@@ -12,7 +12,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
-import { CategoryStrip, GridGlyph, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
+import { CategoryStrip, EyeButton, GridGlyph, UpdateButton, openOnClick, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
 import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
@@ -21,6 +21,7 @@ import { createLookup } from "./lookup"
 import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
+import { attachSmoothScroll } from "./smooth"
 import { openExport, openImport } from "./pluginset"
 import { openSelf } from "./self"
 import { agoCoarse, signalTags, type SignalId } from "./signals"
@@ -47,9 +48,11 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
       },
     ),
   )
+  let page: HTMLDivElement | undefined
   onMount(() => {
     model.follow()
     void model.refresh().then(() => model.checkUpdates(false))
+    if (page) onCleanup(attachSmoothScroll(page))
   })
 
   async function confirmRestart() {
@@ -78,7 +81,7 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
         </ui.Button>
       }
     >
-      <div class="oxm-page">
+      <div class="oxm-page" ref={page}>
         <Banners ctx={ctx} model={model} />
         <div class="oxm-tabs">
           <Segmented
@@ -430,31 +433,49 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
     </>
   )
 
-  const actions = () => (
-    <div class="oxm-actions">
+  /** Top right: the update arrow (when there is an update) and the on/off switch. */
+  const corner = () => (
+    <div class="oxm-corner">
       <Show when={latest() && entry().kind === "npm"}>
-        <ui.Button size="small" variant="neutral" icon="arrow-down-to-line" disabled={busy()} onClick={() => void confirmUpdate()}>
-          {t("entry.updateShort", { version: latest() })}
-        </ui.Button>
+        <UpdateButton ctx={ctx} label={t("entry.updateShort", { version: latest() })} disabled={busy()} onClick={() => void confirmUpdate()} />
       </Show>
       <Show
         when={!entry().self && entry().id}
         fallback={
           <Show when={!entry().self}>
             <ui.Tooltip value={t("entry.noId")}>
-              <ui.Switch checked={!isDisabled(entry())} label={t("entry.enableName", { name: label() })} hideLabel disabled onChange={() => undefined} />
+              <span data-oxm-stop>
+                <ui.Switch checked={!isDisabled(entry())} label={t("entry.enableName", { name: label() })} hideLabel disabled onChange={() => undefined} />
+              </span>
             </ui.Tooltip>
           </Show>
         }
       >
-        <ui.Switch checked={!isDisabled(entry())} label={t("entry.enableName", { name: label() })} hideLabel disabled={busy()} onChange={toggle} />
+        <span data-oxm-stop>
+          <ui.Switch checked={!isDisabled(entry())} label={t("entry.enableName", { name: label() })} hideLabel disabled={busy()} onChange={toggle} />
+        </span>
       </Show>
-      <ui.Menu label={t("moreFor", { name: label() })} items={menu()} />
+    </div>
+  )
+
+  /** Bottom right: more actions, its button swinging gently so it is found. */
+  const actions = () => (
+    <div class="oxm-actions">
+      <span class="oxm-pendulum">
+        <ui.Menu label={t("moreFor", { name: label() })} items={menu()} />
+      </span>
     </div>
   )
 
   return (
-    <article class="oxm-item" role="listitem" data-status={entry().status} data-actions="row" data-glow={entry().status === "failed" ? "danger" : "neutral"}>
+    <article
+      class="oxm-item"
+      role="listitem"
+      data-status={entry().status}
+      data-update={latest() && entry().kind === "npm" ? "" : undefined}
+      data-glow={entry().status === "failed" ? "danger" : "neutral"}
+      onClick={openOnClick(inspect)}
+    >
       <PluginIcon ctx={ctx} model={model} name={entry().kind === "npm" ? entry().name : ""} version={entry().installedVersion} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
         <div class="oxm-item-head">
@@ -473,6 +494,7 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
           <p class="oxm-item-spec oxm-mono" title={entry().spec}>{entry().spec}</p>
         </Show>
       </div>
+      {corner()}
       {actions()}
     </article>
   )
@@ -882,7 +904,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
     </>
   )
   return (
-    <article class="oxm-item" role="listitem" data-actions="corner" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined}>
+    <article class="oxm-item" role="listitem" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined} onClick={openOnClick(inspect)}>
       <PluginIcon ctx={ctx} model={model} name={item().git ? "" : item().name} category={categoryOf(item())} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
         <div class="oxm-item-head">
@@ -910,10 +932,8 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
           </Show>
         </div>
       </div>
-      <div class="oxm-actions">
-        <ui.Button size="small" variant={props.installed ? "ghost" : "neutral"} onClick={inspect}>
-          {props.installed ? t("details") : item().git ? t("git.install") : t("discover.view")}
-        </ui.Button>
+      <div class="oxm-corner">
+        <EyeButton label={props.installed ? t("details") : item().git ? t("git.install") : t("discover.view")} onClick={inspect} />
       </div>
     </article>
   )

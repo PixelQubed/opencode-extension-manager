@@ -3,6 +3,22 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.3 (unreleased)
+
+### Changed
+
+- **The card controls moved to the corners.** View is an eye icon at the top right: shut until the pointer is on it,
+  then the lid opens. On Installed, the on/off switch is at the top right, with an amber update arrow beside it that
+  shows only the arrow until hovered, then says which version it installs. The more-actions menu is at the bottom right
+  and swings gently between smaller and bigger like a pendulum, holding still under the pointer. A click anywhere on a
+  card (not on a control, a text selection or a menu) opens its details.
+- **An update waiting glows amber.** A soft ember grows from the bottom of the card and pulses slowly.
+- **Smooth scrolling with a slight elastic end.** A mouse wheel eases to its target instead of jumping; a trackpad is
+  left alone. Pushing past the top or bottom stretches the content a little against resistance, and it springs back
+  when the wheel pauses or turns the other way. Keyboard, scrollbar and links still scroll the page itself.
+- **More of the page eases:** banners slide in, tags, chips and messages fade or pop in, fields, tab buttons and icons
+  ease on change, icons fade in when their image arrives. Everything stops under reduced motion.
+
 ## 1.0.2 (unreleased)
 
 ### Changed

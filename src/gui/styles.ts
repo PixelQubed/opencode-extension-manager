@@ -110,12 +110,17 @@ export const styles = `
 .oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
 .oxm-results[data-layout="grid"] .oxm-tags { gap: 3px; }
 .oxm-results[data-layout="grid"] .oxm-meta-line { gap: 1px 8px; font-size: 11px; }
-/* Buttons sit in the bottom right corner of the box. A small action (View) shares the last line with the card's text; a wider set
-   (update, switch, menu) gets a row of its own, so it never squeezes the name. */
-.oxm-results[data-layout="grid"] .oxm-actions { grid-column: 1 / -1; justify-content: flex-end; align-self: end; }
-.oxm-results[data-layout="grid"] .oxm-item[data-actions="corner"] { padding-bottom: 12px; }
-.oxm-results[data-layout="grid"] .oxm-item[data-actions="corner"] .oxm-actions { position: absolute; inset-inline-end: 10px; bottom: 9px; }
-.oxm-results[data-layout="grid"] .oxm-item[data-actions="corner"] .oxm-meta-line { padding-inline-end: 56px; min-height: 24px; align-content: flex-end; }
+/* Controls: the view eye, or the update arrow and on/off switch, in the top right corner; the more-actions menu bottom right.
+   In the list layout they sit in the row, in that order. */
+.oxm-corner { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.oxm-results[data-layout="grid"] .oxm-corner { position: absolute; top: 8px; inset-inline-end: 10px; z-index: 1; }
+.oxm-results[data-layout="grid"] .oxm-item-head { padding-inline-end: 30px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-glow] .oxm-item-head { padding-inline-end: 44px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-update] .oxm-item-head { padding-inline-end: 74px; }
+.oxm-results[data-layout="grid"] .oxm-actions { position: absolute; inset-inline-end: 8px; bottom: 7px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-glow] .oxm-item-spec { padding-inline-end: 30px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-glow] { padding-bottom: 14px; }
+.oxm-item { cursor: pointer; }
 .oxm-results[data-layout="list"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Motion: hover and focus ease in, a tab fades in when it is shown, rows settle in as they are drawn. All of it stops for reduced motion. */
@@ -128,9 +133,68 @@ export const styles = `
 @keyframes oxm-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes oxm-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .oxm-item, .oxm-pane:not([hidden]), .oxm-chip, .oxm-item-name, .oxm-tag, .oxm-icon, .oxm-item::before { animation: none; transition: none; }
+  [class*="oxm-"], [class*="oxm-"]::before, [class*="oxm-"]::after { animation: none !important; transition: none !important; }
   .oxm-results[data-layout="grid"] .oxm-item:hover, .oxm-item:hover .oxm-icon { transform: none; }
 }
+
+/* The view eye: shut until the pointer is on the button, then the lid opens */
+.oxm-eye {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 8px;
+  border: 0; background: transparent; color: ${muted}; cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+.oxm-eye svg { overflow: visible; }
+.oxm-eye-shut { transition: opacity 180ms ease; }
+.oxm-eye-open { opacity: 0; transform-origin: 8px 8px; transform: scaleY(0.15); transition: opacity 180ms ease, transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.oxm-eye:hover, .oxm-eye:focus-visible, .oxm-item:hover .oxm-eye { color: var(--v2-text-text-base); }
+.oxm-eye:hover, .oxm-eye:focus-visible { background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)); }
+.oxm-eye:hover .oxm-eye-shut, .oxm-eye:focus-visible .oxm-eye-shut { opacity: 0; }
+.oxm-eye:hover .oxm-eye-open, .oxm-eye:focus-visible .oxm-eye-open { opacity: 1; transform: scaleY(1); }
+.oxm-eye:focus-visible { outline: ${focus}; outline-offset: 1px; }
+/* The update arrow: amber, just the arrow until hovered, then the version it installs */
+.oxm-update {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 6px; gap: 0; border-radius: 999px; box-sizing: border-box; cursor: pointer;
+  border: 0.5px solid color-mix(in srgb, ${warn} 45%, transparent); background: color-mix(in srgb, ${warn} 16%, var(--v2-background-bg-layer-02, #262626)); color: ${warn};
+  font: inherit; font-size: 12px; font-weight: 520; white-space: nowrap; overflow: hidden;
+  transition: background-color 200ms ease, border-color 200ms ease, padding 240ms ease, gap 240ms ease, box-shadow 240ms ease;
+  animation: oxm-nudge 3.2s ease-in-out infinite;
+}
+.oxm-update-text { max-width: 0; opacity: 0; overflow: hidden; transition: max-width 280ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease; }
+.oxm-update:hover, .oxm-update:focus-visible { gap: 5px; padding: 0 10px 0 7px; background: color-mix(in srgb, ${warn} 24%, var(--v2-background-bg-layer-02, #262626)); border-color: color-mix(in srgb, ${warn} 70%, transparent); box-shadow: 0 0 12px -2px color-mix(in srgb, ${warn} 45%, transparent); animation: none; }
+.oxm-update:hover .oxm-update-text, .oxm-update:focus-visible .oxm-update-text { max-width: 160px; opacity: 1; }
+.oxm-update:focus-visible { outline: ${focus}; outline-offset: 1px; }
+.oxm-update:disabled { opacity: 0.5; cursor: default; animation: none; }
+/* An update waiting: a soft amber ember growing from the bottom of the card, pulsing slowly */
+.oxm-item[data-update]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transform-origin: 50% 100%;
+  background:
+    radial-gradient(70% 62% at 50% 112%, color-mix(in srgb, ${warn} 40%, transparent) 0%, color-mix(in srgb, ${warn} 14%, transparent) 46%, transparent 74%),
+    radial-gradient(38% 40% at 30% 108%, color-mix(in srgb, ${warn} 20%, transparent) 0%, transparent 72%);
+  animation: oxm-ember 3.4s ease-in-out infinite;
+}
+.oxm-item[data-update]:hover::after { animation-duration: 2.2s; }
+/* The more-actions button swings between smaller and bigger like a pendulum; it holds still under the pointer */
+.oxm-pendulum { display: inline-flex; animation: oxm-pendulum 2.6s ease-in-out infinite alternate; }
+.oxm-pendulum:hover, .oxm-pendulum:focus-within { animation-play-state: paused; }
+@keyframes oxm-ember { 0%, 100% { opacity: 0.5; transform: scaleY(0.8) scaleX(0.96); } 45% { opacity: 1; transform: scaleY(1.04) scaleX(1); } 70% { opacity: 0.8; transform: scaleY(0.94); } }
+@keyframes oxm-pendulum { from { transform: scale(0.84); } to { transform: scale(1.18); } }
+@keyframes oxm-nudge { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-2px); } 90% { transform: translateY(0); } }
+@keyframes oxm-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes oxm-slide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+/* The rest of the page eases too: banners and messages arrive, tags and chips pop in, tab buttons and fields ease on change */
+.oxm-banner { animation: oxm-slide 240ms ease backwards; }
+.oxm-empty, .oxm-end, .oxm-more, .oxm-preview, .oxm-issues, .oxm-error { animation: oxm-fade 260ms ease backwards; }
+.oxm-tag, .oxm-badge { animation: oxm-pop 240ms ease backwards; }
+.oxm-chip { animation: oxm-pop 260ms ease backwards; transition: color 160ms ease, background-color 200ms ease, border-color 200ms ease, transform 160ms ease; }
+.oxm-chip:hover { transform: translateY(-1px); }
+.oxm-chip:nth-child(2) { animation-delay: 30ms; } .oxm-chip:nth-child(3) { animation-delay: 60ms; } .oxm-chip:nth-child(4) { animation-delay: 90ms; }
+.oxm-chip:nth-child(5) { animation-delay: 120ms; } .oxm-chip:nth-child(6) { animation-delay: 150ms; } .oxm-chip:nth-child(n + 7) { animation-delay: 180ms; }
+.oxm-segmented button, .oxm-textarea, .oxm-search { transition: color 160ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease; }
+.oxm-section-head, .oxm-toolbar, .oxm-filters, .oxm-tabs { animation: oxm-fade 240ms ease backwards; }
+.oxm-icon img { animation: oxm-fade 320ms ease backwards; }
+.oxm-dot { transition: background-color 200ms ease; }
+.oxm-form, .oxm-confirm, .oxm-report, .oxm-self { animation: oxm-fade 240ms ease backwards; }
+.oxm-summary, .oxm-diff, .oxm-preview { transition: border-color 200ms ease, background-color 200ms ease; }
 
 /* Plugin icons: a neutral tile holding the plugin's image or a glyph; the category colour is the box's top line, not the icon */
 .oxm-icon {

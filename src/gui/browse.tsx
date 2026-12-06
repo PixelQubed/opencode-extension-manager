@@ -105,6 +105,73 @@ export function GridGlyph() {
   )
 }
 
+/**
+ * The view button: a closed eye that opens when the pointer rests on the card's button. The host's icon set has no
+ * closed eye, so both are drawn here; the lid opens and the closed line fades (styles.ts, `.oxm-eye`).
+ */
+export function EyeButton(props: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      class="oxm-eye"
+      aria-label={props.label}
+      title={props.label}
+      onClick={(event) => {
+        event.stopPropagation()
+        props.onClick()
+      }}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g class="oxm-eye-shut">
+          <path d="M2 7.2c1.6 2.6 3.7 3.8 6 3.8s4.4-1.2 6-3.8" />
+          <path d="M4.2 9.9 3.2 11.4M8 11v1.8M11.8 9.9l1 1.5" />
+        </g>
+        <g class="oxm-eye-open">
+          <path d="M1.5 8c1.7-3 3.9-4.5 6.5-4.5s4.8 1.5 6.5 4.5c-1.7 3-3.9 4.5-6.5 4.5S3.2 11 1.5 8Z" />
+          <circle cx="8" cy="8" r="1.9" />
+        </g>
+      </svg>
+    </button>
+  )
+}
+
+/**
+ * The update button: just the arrow until the pointer or focus is on it, then it says which version it installs.
+ * The text is always there for assistive technology.
+ */
+export function UpdateButton(props: { ctx: Context; label: string; disabled?: boolean; onClick: () => void }) {
+  const Icon = props.ctx.ui.Icon
+  return (
+    <button
+      type="button"
+      class="oxm-update"
+      aria-label={props.label}
+      disabled={props.disabled}
+      onClick={(event) => {
+        event.stopPropagation()
+        props.onClick()
+      }}
+    >
+      <Icon name="arrow-down-to-line" size="small" />
+      <span class="oxm-update-text">{props.label}</span>
+    </button>
+  )
+}
+
+/**
+ * Opens a card on a click anywhere on it that is not a control of its own. A click that ends a text selection, or that
+ * comes from a menu or dialog drawn elsewhere on the page, does nothing.
+ */
+export function openOnClick(open: () => void) {
+  return (event: MouseEvent) => {
+    const target = event.target as Element | null
+    if (!target || !(event.currentTarget as Element).contains(target)) return
+    if (window.getSelection()?.toString()) return
+    if (target.closest("button, a, input, label, select, textarea, [role='switch'], [role='menu'], [role='menuitem'], [data-oxm-stop]")) return
+    open()
+  }
+}
+
 /** The earlier name, kept for the report dialog. */
 export const Choices = Segmented
 
