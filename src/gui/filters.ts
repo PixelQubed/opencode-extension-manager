@@ -17,6 +17,15 @@ export function filterInstalled<T extends SearchableEntry>(entries: readonly T[]
   return order === "name" ? found.sort((a, b) => a.name.localeCompare(b.name, locale)) : found
 }
 
+export const INSTALLED_FILTERS = ["all", "hide", "only"] as const
+export type InstalledFilter = (typeof INSTALLED_FILTERS)[number]
+
+/** Discover results as filtered by what is already configured: everything, only what is not, or only what is. */
+export function filterCatalogue<T>(items: readonly T[], mode: InstalledFilter, installed: (item: T) => boolean): readonly T[] {
+  if (mode === "all") return items
+  return items.filter((item) => installed(item) === (mode === "only"))
+}
+
 /** Resolve a saved source after a source has been removed or disabled. */
 export function preferredSource(saved: string, enabled: readonly { id: string }[]): string {
   if ((saved === "all" && enabled.length > 1) || enabled.some((source) => source.id === saved)) return saved

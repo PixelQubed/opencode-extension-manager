@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { filterInstalled, preferredSource } from "../src/gui/filters"
+import { filterCatalogue, filterInstalled, preferredSource } from "../src/gui/filters"
 
 const entries = [
   { name: "Zulu Search", spec: "zulu@1.2", id: "finder", configured: "1.2", runtimeVersion: "1.1", status: "active" },
@@ -34,4 +34,12 @@ test("restore an available source after the source list changes", () => {
   expect(preferredSource("removed", enabled)).toBe("opendock")
   expect(preferredSource("all", [{ id: "team" }])).toBe("team")
   expect(preferredSource("removed", [])).toBe("")
+})
+
+test("Discover can hide or isolate what is already configured", () => {
+  const items = ["a", "b", "c", "d"]
+  const installed = (name: string) => name === "b" || name === "d"
+  expect(filterCatalogue(items, "all", installed)).toEqual(items)
+  expect(filterCatalogue(items, "hide", installed)).toEqual(["a", "c"])
+  expect(filterCatalogue(items, "only", installed)).toEqual(["b", "d"])
 })

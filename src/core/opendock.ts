@@ -9,6 +9,9 @@
  *
  * The retired `plugins-index.json` files answer HTTP 404 and are not used.
  *
+ * Plugin icons are the one thing read from the public site rather than the MCP interface: a plugin page preloads the
+ * GitHub avatar of the plugin's owner (`<link rel="preload" as="image">`), and `avatarOf` takes it from there.
+ *
  * Observed quirks handled here: results carry a `url` on `https://0.0.0.0:3000`, so page links are rebuilt from the
  * package name; `opencode` may be `unknown`; and search has no offset, so one request returns at most 50 rows.
  */
@@ -44,6 +47,49 @@ export interface OpenDockPlugin {
   readonly surfaces: readonly string[]
   readonly recentVersions: readonly { readonly version: string; readonly published: string }[]
   readonly readme: string
+}
+
+const AVATAR_HOST = "avatars.githubusercontent.com"
+const PAGE_LIMIT = 2 * 1024 * 1024
+
+/**
+ * The GitHub avatar OpenDock's page shows for a plugin: the first image the page preloads from GitHub's avatar host,
+ * with the size set to 96 px. Only `u` (the avatar's version hash, which changes when the owner changes it) and `v` are
+ * kept, so nothing else the page says can reach the request. "" when the page names no such image.
+ */
+export function avatarOf(html: string): string {
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+    if (!/\brel="preload"/i.test(tag) || !/\bas="image"/i.test(tag)) continue
+    const href = /\bhref="([^"]+)"/i.exec(tag)?.[1]
+    if (!href) continue
+    try {
+      const url = new URL(href.replace(/&amp;/g, "&"))
+      if (url.protocol !== "https:" || url.hostname !== AVATAR_HOST || url.username || url.password || url.port || !/^\/u\/\d+$/.test(url.pathname)) continue
+      const clean = new URL(`https://${AVATAR_HOST}${url.pathname}`)
+      for (const key of ["u", "v"]) {
+        const value = url.searchParams.get(key)
+        if (value && /^[0-9a-f]{1,64}$/i.test(value)) clean.searchParams.set(key, value)
+      }
+      clean.searchParams.set("s", "96")
+      return clean.toString()
+    } catch {
+      // Not a usable address; try the next image.
+    }
+  }
+  return ""
+}
+
+/**
+ * Reads a plugin's OpenDock page and returns its avatar address; "" when OpenDock does not list the plugin. The page
+ * is asked for without the trailing slash of `pageOf`: the slashed address answers 308, and requests here never follow
+ * redirects.
+ */
+export async function readAvatar(fetchImpl: Fetch, name: string): Promise<string> {
+  const response = await fetchImpl(`${OPENDOCK_SITE}/plugins/${slugOf(name)}`, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(10_000) })
+  if (response.status === 404) return ""
+  if (!response.ok) throw new SourceError(SOURCE, "http", `${SOURCE} answered HTTP ${response.status}.`)
+  const html = await response.text()
+  return html.length > PAGE_LIMIT ? "" : avatarOf(html)
 }
 
 /** OpenDock's page slug: `@scope/name` becomes `scope--name`. */
@@ -132,7 +178,7 @@ export class OpenDockClient {
       jsonrpc: "2.0",
       id,
       method: "initialize",
-      params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "opencode-extension-manager", version: "0.2.0-rc.2" } },
+      params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "opencode-extension-manager", version: "1.1.0" } },
     })
     this.session = response.headers.get("mcp-session-id") ?? ""
     const message = await this.reply(response, id)

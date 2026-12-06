@@ -29,6 +29,8 @@ export const Manager = Ipc.define({
         generation: Schema.optional(Schema.Literals(["v2", "desktop"])),
         sort: Schema.optional(Schema.Literals(["score", "downloads", "stars", "trending", "updated"])),
         refresh: Schema.optional(Schema.Boolean),
+        /** How many results the caller already has; the answer is the next page after them. */
+        offset: Schema.optional(Schema.Number),
       }),
       output: Schema.Json,
     },
@@ -75,6 +77,8 @@ export const Manager = Ipc.define({
     installGit: { input: Schema.Struct({ spec: Schema.String }), output: Schema.Json },
     /** A package's declared icon as a validated `data:` URL, or null; `version` empty means the latest. */
     icon: { input: Schema.Struct({ name: Schema.String, version: Schema.String }), output: Schema.Json },
+    /** A listed plugin's deprecation, install scripts, archived flag and newest publication date; fields are empty when unknown. */
+    signals: { input: Schema.Struct({ name: Schema.String }), output: Schema.Json },
   },
   events: {
     /** Something the list shows may have changed: the config, the server's plugins, or a restart or update status. */

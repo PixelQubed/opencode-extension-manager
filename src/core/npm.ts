@@ -15,6 +15,10 @@ export const NPM_REGISTRY = "https://registry.npmjs.org"
 const SOURCE = "npm"
 const README_LIMIT = 40_000
 const PACKUMENT_LIMIT = 12 * 1024 * 1024
+/** The scripts npm runs when a registry package is installed. */
+const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"]
+/** The most results npm's search returns per request. */
+export const NPM_CHUNK = 250
 
 export interface Packument {
   readonly name: string
@@ -40,7 +44,7 @@ export function trimReadme(raw: string): { text: string; truncated: boolean } {
   return { text: `${cut > README_LIMIT * 0.75 ? head.slice(0, cut) : head}\n\n…`, truncated: true }
 }
 
-function repositoryUrl(value: unknown): string {
+export function repositoryUrl(value: unknown): string {
   const raw = typeof value === "string" ? value : str((value as Record<string, unknown> | undefined)?.url)
   return raw
     .replace(/^git\+/, "")
@@ -79,11 +83,15 @@ export class NpmClient {
     this.registry = registry.replace(/\/+$/, "")
   }
 
-  /** Free-text search, filtered to OpenCode plugins. npm's own monthly download count is used when present. */
-  async search(query: string, limit = 50): Promise<{ total: number; items: CatalogueItem[] }> {
+  /**
+   * Free-text search, filtered to OpenCode plugins. npm's own monthly download count is used when present.
+   * `from` is the offset into npm's own ranking (a chunk of up to 250 raw results); `raw` and `available` say how
+   * many objects this chunk held and how many npm matched, so a caller can tell when the ranking is exhausted.
+   */
+  async search(query: string, limit = 50, from = 0): Promise<{ total: number; items: CatalogueItem[]; raw: number; available: number }> {
     const text = [query.trim(), "opencode"].filter(Boolean).join(" ")
-    const response = await request(SOURCE, `${this.registry}/-/v1/search?size=250&text=${encodeURIComponent(text)}`, { timeoutMs: 12_000 }, this.fetchImpl)
-    const body = (await readJson(SOURCE, response)) as { objects?: unknown[] }
+    const response = await request(SOURCE, `${this.registry}/-/v1/search?size=${NPM_CHUNK}&from=${Math.max(0, Math.floor(from))}&text=${encodeURIComponent(text)}`, { timeoutMs: 12_000 }, this.fetchImpl)
+    const body = (await readJson(SOURCE, response)) as { objects?: unknown[]; total?: unknown }
     const items: CatalogueItem[] = []
     for (const raw of body.objects ?? []) {
       const object = raw as Record<string, unknown>
@@ -108,7 +116,8 @@ export class NpmClient {
         source: "npm",
       })
     }
-    return { total: items.length, items: items.slice(0, limit) }
+    const available = typeof body.total === "number" && Number.isFinite(body.total) ? body.total : 0
+    return { total: items.length, items: items.slice(0, limit), raw: (body.objects ?? []).length, available }
   }
 
   async packument(name: string, opencodeVersion: string): Promise<Packument> {
@@ -192,6 +201,20 @@ export class NpmClient {
     const body = (await readJson(SOURCE, response)) as Record<string, unknown>
     const opencode = (body.opencode ?? {}) as Record<string, unknown>
     return { version: str(body.version), path: str(opencode.icon) || str(body.icon) }
+  }
+
+  /** What the latest version says about its own safety: a deprecation message and the scripts npm runs on install. */
+  async safety(name: string): Promise<{ version: string; deprecated: string; installScripts: string[]; description: string; repository: string }> {
+    const response = await request(SOURCE, `${this.registry}/${encodeName(name)}/latest`, { timeoutMs: 8_000 }, this.fetchImpl)
+    const body = (await readJson(SOURCE, response)) as Record<string, unknown>
+    const scripts = (body.scripts && typeof body.scripts === "object" ? body.scripts : {}) as Record<string, unknown>
+    return {
+      version: str(body.version),
+      deprecated: str(body.deprecated),
+      installScripts: INSTALL_SCRIPTS.filter((script) => typeof scripts[script] === "string" && (scripts[script] as string).trim() !== ""),
+      description: str(body.description),
+      repository: repositoryUrl(body.repository),
+    }
   }
 
   /** The `latest` dist-tag only, for update checks. */

@@ -77,15 +77,41 @@ export interface SearchInput {
   readonly generation?: "v2" | "desktop"
   readonly sort?: "score" | "downloads" | "stars" | "trending" | "updated"
   readonly refresh?: boolean
+  /** How many results the caller already has; the answer is the next page after them. */
+  readonly offset?: number
 }
 
 export interface SearchResult {
+  /** One page of results, starting at the request's `offset`. */
   readonly items: readonly CatalogueItem[]
+  /** All matches when the source knows them; otherwise a lower bound (what has been found so far). */
   readonly total: number
+  /** True when asking again with a larger `offset` can return more. */
+  readonly hasMore: boolean
   readonly categories: readonly Category[]
   readonly provenance: Provenance
   /** Per source, for the merged view: what each contributed or why it failed. */
   readonly bySource?: readonly SourceStatus[]
+}
+
+/** What a list row can say about a plugin beyond the catalogue's own data; every field is empty when unknown. */
+export interface PluginSignals {
+  /** The npm deprecation message, or OpenDock's own flag worded plainly. */
+  readonly deprecated: string
+  /** Install-time scripts the latest version runs (`preinstall`, `install`, `postinstall`). */
+  readonly installScripts: readonly string[]
+  /** When the newest version was published (ISO), as OpenDock lists it. */
+  readonly published: string
+  readonly archived: boolean
+  /** OpenDock's category of the plugin, so a configured plugin can wear its category's colour too; empty when unknown. */
+  readonly category: string
+  readonly categoryLabel: string
+  /** What the plugin does: OpenDock's description, else the package's own; empty when unknown. */
+  readonly description: string
+  /** The source repository (an https address), from OpenDock or the package; empty when unknown. */
+  readonly repository: string
+  /** OpenDock's whole listing of the plugin, so a configured plugin can show what a catalogue row shows; null when not listed. */
+  readonly listing: CatalogueItem | null
 }
 
 /** The answer to adding, editing or removing a source. */

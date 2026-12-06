@@ -198,3 +198,194 @@ describe("catalogue", () => {
     expect(detail.error).toContain("HTTP 404")
   })
 })
+
+describe("catalogue paging", () => {
+  /** A dock with `perCategory` plugins in each of two categories; search returns the top 50 of the slice asked for. */
+  function pagedDock(perCategory: number) {
+    const requests: Record<string, unknown>[] = []
+    const all = ["agents", "tools"].flatMap((id) => Array.from({ length: perCategory }, (_, index) => ({ id, name: `opencode-${id}-${String(index).padStart(3, "0")}` })))
+    const dock = {
+      async search(args: Record<string, unknown>) {
+        requests.push(args)
+        const rows = all.filter((plugin) => !args.category || plugin.id === args.category)
+        const ordered = args.sort === "updated" ? [...rows].reverse() : rows
+        return { total: rows.length, items: ordered.slice(0, Number(args.limit)).map((plugin) => toItem(row(plugin.name, { category: { id: plugin.id, name: plugin.id } }))!) }
+      },
+      async categories() {
+        return [{ id: "tools", label: "tools", count: perCategory }, { id: "agents", label: "agents", count: perCategory + 1 }]
+      },
+      async plugin() {
+        throw new Error("unused")
+      },
+    }
+    return { dock, requests, total: all.length }
+  }
+
+  test("OpenDock: a short result is one page and ends there", async () => {
+    const { dock } = pagedDock(10)
+    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
+    const first = await catalogue.search({ query: "", source: "opendock", category: "tools" }, "2.4.4")
+    expect(first.items).toHaveLength(10)
+    expect(first.hasMore).toBe(false)
+  })
+
+  test("OpenDock: later pages come from per-category slices, in a stable order, without repeats", async () => {
+    const { dock, requests } = pagedDock(80)
+    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
+    const first = await catalogue.search({ query: "", source: "opendock" }, "2.4.4")
+    expect(first.items).toHaveLength(50)
+    expect(first.total).toBe(160)
+    expect(first.hasMore).toBe(true)
+    // One request answered the first page; nothing deeper was asked for.
+    expect(requests).toHaveLength(1)
+
+    const names = first.items.map((item) => item.name)
+    let offset = names.length
+    for (let guard = 0; guard < 10; guard++) {
+      const next = await catalogue.search({ query: "", source: "opendock", offset }, "2.4.4")
+      names.push(...next.items.map((item) => item.name))
+      offset += next.items.length
+      if (!next.hasMore) break
+    }
+    expect(new Set(names).size).toBe(names.length)
+    // 160 plugins, 50 per slice and sort: the first pass over both categories plus the reversed `updated` sort reaches them all.
+    expect(names.length).toBe(160)
+    expect(names.slice(0, 50)).toEqual(first.items.map((item) => item.name))
+  })
+
+  test("OpenDock: a slice that fails after the first page is an error the caller can retry", async () => {
+    const { dock } = pagedDock(80)
+    let fail = false
+    const original = dock.search.bind(dock)
+    dock.search = async (args) => {
+      if (fail && args.category) throw new Error("rate limited")
+      return original(args)
+    }
+    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
+    await catalogue.search({ query: "", source: "opendock" }, "2.4.4")
+    fail = true
+    await expect(catalogue.search({ query: "", source: "opendock", offset: 50 }, "2.4.4")).rejects.toThrow("rate limited")
+    fail = false
+    const retried = await catalogue.search({ query: "", source: "opendock", offset: 50 }, "2.4.4")
+    expect(retried.items.length).toBeGreaterThan(0)
+  })
+
+  test("npm: pages through npm's ranking with `from`, 250 raw results at a time", async () => {
+    const total = 600
+    const requested: number[] = []
+    const registry = fakeFetch((url) => {
+      if (url.includes("/-/v1/search")) {
+        const params = new URL(url).searchParams
+        const from = Number(params.get("from"))
+        const size = Number(params.get("size"))
+        requested.push(from)
+        const objects = Array.from({ length: Math.max(0, Math.min(size, total - from)) }, (_, index) => ({
+          package: { name: `opencode-p${from + index}`, version: "1.0.0", description: "", keywords: ["opencode"], date: "2026-01-01" },
+          downloads: { monthly: from + index },
+        }))
+        return json({ objects, total })
+      }
+      return new Response("not found", { status: 404 })
+    })
+    const catalogue = new Catalogue(new FakeDock() as never, new NpmClient(registry.impl as never, "https://npm.test"), memoryStore())
+    const names: string[] = []
+    let offset = 0
+    let more = true
+    while (more) {
+      const next = await catalogue.search({ query: "", source: "npm", offset }, "2.4.4")
+      names.push(...next.items.map((item) => item.name))
+      offset += next.items.length
+      more = next.hasMore
+      expect(next.items.length).toBeLessThanOrEqual(50)
+    }
+    expect(names).toHaveLength(total)
+    expect(new Set(names).size).toBe(total)
+    // Three chunks cover 600 results, each fetched once however many pages were read.
+    expect(requested).toEqual([0, 250, 500])
+  })
+
+  test("all sources: the merged list pages and does not repeat", async () => {
+    const { dock } = pagedDock(80)
+    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
+    const first = await catalogue.search({ query: "", source: "all" }, "2.4.4")
+    const second = await catalogue.search({ query: "", source: "all", offset: first.items.length }, "2.4.4")
+    const names = [...first.items, ...second.items].map((item) => item.name.toLowerCase())
+    expect(new Set(names).size).toBe(names.length)
+    expect(second.items.length).toBeGreaterThan(0)
+  })
+  test("OpenDock: a large category is cut by compatibility filter to reach more of it", async () => {
+    // 120 plugins in one category, 40 per generation; every sort order returns the same top 50, so only the
+    // generation filter can reach the rest.
+    const rows = Array.from({ length: 120 }, (_, index) => ({ id: "agents", name: `opencode-agent-${String(index).padStart(3, "0")}`, opencode: (["v1", "v2", "desktop"] as const)[index % 3] }))
+    const dock = {
+      async search(args: Record<string, unknown>) {
+        const matching = rows.filter((plugin) => (!args.category || plugin.id === args.category) && (!args.opencode || plugin.opencode === args.opencode))
+        return { total: matching.length, items: matching.slice(0, Number(args.limit)).map((plugin) => toItem(row(plugin.name, { category: { id: plugin.id, name: plugin.id }, opencode: plugin.opencode }))!) }
+      },
+      async categories() {
+        return [{ id: "agents", label: "agents", count: rows.length }]
+      },
+      async plugin() {
+        throw new Error("unused")
+      },
+    }
+    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
+    const reach = async (generation?: "v2") => {
+      const names: string[] = []
+      let offset = 0
+      for (let guard = 0; guard < 10; guard++) {
+        const next = await catalogue.search({ query: "", source: "opendock", category: "agents", generation, offset }, "2.4.4")
+        names.push(...next.items.map((item) => item.name))
+        offset += next.items.length
+        if (!next.hasMore) break
+      }
+      return names
+    }
+    const all = await reach()
+    expect(new Set(all).size).toBe(all.length)
+    expect(all).toHaveLength(120)
+    // With a compatibility filter chosen the slices already are that part: nothing beyond it is added.
+    expect(await reach("v2")).toHaveLength(40)
+  })
+})
+
+describe("catalogue signals", () => {
+  const registry = (body: Record<string, unknown> | undefined) =>
+    fakeFetch((url) => (url.endsWith("/opencode-risky/latest") && body ? json(body) : new Response("not found", { status: 404 })))
+  const dock = (plugin: Record<string, unknown> | undefined) => ({
+    async plugin() {
+      if (!plugin) throw new Error("not listed")
+      return { item: toItem(row("opencode-risky"))!, license: "MIT", deprecated: false, archived: false, owner: "", npm: "", repository: "", homepage: "", healthReasons: [], surfaces: [], recentVersions: [], readme: "", ...plugin }
+    },
+    async search() {
+      return { total: 0, items: [] }
+    },
+    async categories() {
+      return []
+    },
+  })
+
+  test("deprecation and install scripts come from npm; archived and the newest date from OpenDock", async () => {
+    const npm = registry({ version: "2.0.0", deprecated: "use opencode-safe", scripts: { postinstall: "node setup.js", test: "bun test", install: "  " } })
+    const catalogue = new Catalogue(dock({ archived: true, recentVersions: [{ version: "1.0.0", published: "2025-01-01T00:00:00Z" }, { version: "2.0.0", published: "2026-03-01T00:00:00Z" }] }) as never, new NpmClient(npm.impl as never, "https://npm.test"), memoryStore())
+    const signals = await catalogue.signals("opencode-risky")
+    expect(signals).toMatchObject({ deprecated: "use opencode-safe", installScripts: ["postinstall"], published: "2026-03-01T00:00:00Z", archived: true, category: "tools", categoryLabel: "Tools" })
+    // The whole OpenDock listing comes along, so a configured plugin can show what a catalogue row shows.
+    expect(signals.listing?.name).toBe("opencode-risky")
+    // Answered from the cache the second time.
+    await catalogue.signals("opencode-risky")
+    expect(npm.calls).toHaveLength(1)
+  })
+
+  test("OpenDock's own deprecated flag is worded plainly when npm gives no message", async () => {
+    const catalogue = new Catalogue(dock({ deprecated: true }) as never, new NpmClient(registry({ version: "1.0.0" }).impl as never, "https://npm.test"), memoryStore())
+    expect((await catalogue.signals("opencode-risky")).deprecated).toContain("deprecated")
+  })
+
+  test("one source failing leaves its fields empty, and both failing is quiet", async () => {
+    const onlyNpm = new Catalogue(dock(undefined) as never, new NpmClient(registry({ version: "1.0.0", scripts: { preinstall: "x" } }).impl as never, "https://npm.test"), memoryStore())
+    expect(await onlyNpm.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: ["preinstall"], published: "", archived: false, category: "", categoryLabel: "", description: "", repository: "", listing: null })
+    const neither = new Catalogue(dock(undefined) as never, new NpmClient(registry(undefined).impl as never, "https://npm.test"), memoryStore())
+    expect(await neither.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: [], published: "", archived: false, category: "", categoryLabel: "", description: "", repository: "", listing: null })
+  })
+})

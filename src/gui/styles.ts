@@ -4,6 +4,8 @@
  * so the page follows the user's theme, light or dark; every class is prefixed `oxm-`.
  */
 const border = "var(--v2-border-border-muted, rgba(127, 127, 127, 0.2))"
+/** A rule that is soft at both ends and a little stronger in the middle; the one divider style of the cards and the dialog */
+const rule = "linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 26%, transparent) 50%, transparent 100%)"
 const muted = "var(--v2-text-text-muted, #8f8f8f)"
 // Warning text mixes in the body text colour so it keeps AA contrast on both light and dark backgrounds.
 const warn = "color-mix(in srgb, var(--v2-state-fg-warning) 55%, var(--v2-text-text-base))"
@@ -29,6 +31,11 @@ export const styles = `
 .oxm-section-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
 .oxm-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .oxm-search { flex: 1 1 200px; min-width: 160px; max-width: 340px; }
+.oxm-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.oxm-pane[hidden] { display: none; }
+/* Discover's one toolbar row: the search box takes what the buttons leave */
+.oxm-toolbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.oxm-toolbar .oxm-search { flex: 1 1 140px; min-width: 120px; max-width: none; }
 .oxm-filter-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
 
 /* Pill tabs and segmented choices, as the native MCPs / Plugins / Skills tabs */
@@ -53,49 +60,176 @@ export const styles = `
   display: flex; flex-direction: column; min-width: 0; border-radius: 10px; border: 0.5px solid ${border};
   background: var(--v2-background-bg-layer-01, transparent);
 }
-.oxm-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-width: 0; }
+.oxm-item { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0; }
 .oxm-item + .oxm-item { border-top: 0.5px solid ${border}; }
+/* The category identifier: an inset glow in the category's colour with a darker inset shadow under it. The pointer moves them
+   (--mx and --my, set by trackPointer) in opposite directions at different rates, so the card looks a little parallaxed.
+   At rest the colour sits along the top edge; on hover it spreads evenly. Both states hold the same three shadows, so the
+   change animates. */
+.oxm-item { --oxm-amber: #c4a566; }
+.oxm-item[data-tone]::before, .oxm-item[data-glow]::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 9%, transparent),
+    inset 0 14px 22px -15px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
+    inset 0 -11px 17px -10px rgba(0, 0, 0, 0.42);
+  transition: box-shadow 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before, .oxm-item[data-glow]:hover::before, .oxm-item[data-glow]:focus-within::before {
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 15%, transparent),
+    inset calc(var(--mx, 0) * -8px) calc(var(--my, 0) * -8px) 22px -7px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
+    inset calc(var(--mx, 0) * 5px) calc(var(--my, 0) * 5px + 4px) 18px -8px rgba(0, 0, 0, 0.5);
+}
+/* No category known: a neutral glow, red when the plugin failed. */
+.oxm-item[data-glow="neutral"] { --oxm-tone: ${muted}; }
+.oxm-item[data-glow="danger"] { --oxm-tone: ${danger}; }
+/* Discover draws its rows in windowed chunks (see windowed.tsx); the rows of one chunk continue the list's rules into the next. */
+.oxm-chunk { min-width: 0; }
+.oxm-chunk + .oxm-chunk > .oxm-item:first-child { border-top: 0.5px solid ${border}; }
+/* The list: every row is a box of its own, with a gap between, like the tiles of the grid */
+.oxm-results[data-layout="list"] { gap: 8px; border: 0; background: none; border-radius: 0; }
+.oxm-results[data-layout="list"] > .oxm-chunk, .oxm-chunk[data-layout="list"] { display: flex; flex-direction: column; gap: 8px; }
+.oxm-results[data-layout="list"] .oxm-item {
+  border: 0.5px solid ${border}; border-radius: 10px; background: var(--v2-background-bg-layer-01, transparent);
+}
+.oxm-results[data-layout="list"] .oxm-item:hover { border-color: var(--v2-border-border-base, ${border}); background: color-mix(in srgb, var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)) 55%, var(--v2-background-bg-layer-01, transparent)); }
 .oxm-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .oxm-item-head { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
 .oxm-item-name {
-  font: inherit; font-size: 13px; font-weight: 530; color: var(--v2-text-text-base); background: none; border: 0; padding: 0;
+  font: inherit; font-size: 13.5px; font-weight: 550; color: var(--v2-text-text-base); background: none; border: 0; padding: 0;
   cursor: pointer; text-align: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .oxm-item-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .oxm-item-name:focus-visible { outline: ${focus}; outline-offset: 2px; border-radius: 3px; }
 .oxm-item .oxm-desc { margin: 0; font-size: 12px; line-height: 1.4; color: ${muted}; overflow-wrap: anywhere; }
-.oxm-item-spec { margin: 0; color: ${muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oxm-item-error { margin: 0; font-size: 12px; color: ${danger}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oxm-item[data-status="disabled"] .oxm-item-name { color: ${muted}; }
 .oxm-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
-.oxm-results[data-layout="grid"] {
+.oxm-results[data-layout="grid"], .oxm-chunk[data-layout="grid"] {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px;
-  border: 0; background: none; border-radius: 0;
 }
+.oxm-results[data-layout="grid"] { border: 0; background: none; border-radius: 0; }
+.oxm-results[data-layout="grid"] > .oxm-chunk { grid-column: 1 / -1; }
 .oxm-results[data-layout="grid"] .oxm-item {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: start;
-  gap: 10px 12px; padding: 14px; border-radius: 10px; border: 0.5px solid ${border};
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start;
+  gap: 8px 10px; padding: 11px 12px; border-radius: 10px; border: 0.5px solid ${border};
   background: var(--v2-background-bg-layer-01, transparent);
 }
-.oxm-results[data-layout="grid"] .oxm-item + .oxm-item { border-top: 0.5px solid ${border}; }
+.oxm-results[data-layout="grid"] .oxm-item + .oxm-item, .oxm-results[data-layout="grid"] .oxm-chunk + .oxm-chunk > .oxm-item:first-child { border-top: 0.5px solid ${border}; }
 .oxm-results[data-layout="grid"] .oxm-item:hover { border-color: var(--v2-border-border-base, ${border}); }
-.oxm-results[data-layout="grid"] .oxm-item-body { gap: 6px; }
-.oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.oxm-results[data-layout="grid"] .oxm-actions {
-  grid-column: 1 / -1; justify-content: flex-end; padding-top: 10px; border-top: 0.5px solid ${border};
+.oxm-results[data-layout="grid"] .oxm-item-body { gap: 4px; }
+.oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.oxm-results[data-layout="grid"] .oxm-tags { gap: 3px; }
+.oxm-results[data-layout="grid"] .oxm-meta-line { gap: 1px 8px; font-size: 11px; }
+/* A faint rule between the description and the tag bubbles: soft at both edges, strongest in the middle */
+.oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags { position: relative; margin-top: 8px; padding-top: 10px; }
+.oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags::before {
+  content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px; pointer-events: none;
+  background: ${rule};
 }
+/* "Updated …" always has a row to itself, under the category and figures */
+.oxm-updated { font-size: 11px; line-height: 14px; min-height: 14px; color: ${muted}; min-width: 0; font-variant-numeric: tabular-nums; }
+/* Rows whose content arrives after the card is drawn keep their place, so a card never grows while it is scrolled past */
+.oxm-meta-line { min-height: 1.35em; }
+.oxm-results[data-layout="grid"] .oxm-tags { min-height: 18px; }
+.oxm-results[data-layout="grid"] .oxm-desc[data-reserve] { min-height: 2.7em; }
+.oxm-results[data-layout="list"] .oxm-desc[data-reserve] { min-height: 1.4em; }
+.oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-updated { padding-inline-end: 30px; }
+/* Controls: the view eye, or the update arrow and on/off switch, in the top right corner; the more-actions menu bottom right.
+   In the list layout they sit in the row, in that order. */
+.oxm-corner { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.oxm-results[data-layout="grid"] .oxm-corner { position: absolute; top: 8px; inset-inline-end: 10px; z-index: 1; }
+.oxm-results[data-layout="grid"] .oxm-item-head { padding-inline-end: 32px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-item-head { padding-inline-end: 70px; }
+.oxm-results[data-layout="grid"] .oxm-actions { position: absolute; inset-inline-end: 10px; bottom: 8px; }
+.oxm-results[data-layout="grid"] .oxm-item[data-installed] { padding-bottom: 14px; }
+.oxm-item { cursor: pointer; }
 .oxm-results[data-layout="list"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* Plugin icons: a tinted tile with the package's own image or a category glyph */
+/* Motion: hover and focus ease in, a tab fades in when it is shown, rows settle in as they are drawn. All of it stops for reduced motion. */
+.oxm-item { transition: background-color 200ms ease, border-color 200ms ease, transform 200ms ease, box-shadow 200ms ease; animation: oxm-rise 220ms ease backwards; }
+.oxm-results[data-layout="grid"] .oxm-item:hover { transform: translateY(-1px); }
+.oxm-pane:not([hidden]) { animation: oxm-fade 200ms ease backwards; }
+.oxm-chip, .oxm-item-name, .oxm-tag { transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
+.oxm-icon { transition: transform 200ms ease; }
+.oxm-item:hover .oxm-icon { transform: scale(1.04); }
+@keyframes oxm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oxm-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [class*="oxm-"], [class*="oxm-"]::before, [class*="oxm-"]::after { animation: none !important; transition: none !important; }
+  .oxm-results[data-layout="grid"] .oxm-item:hover, .oxm-item:hover .oxm-icon { transform: none; }
+}
+
+/* The view eye: a picture, shut until the pointer is anywhere on the card, then the lid opens */
+.oxm-eye { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: ${muted}; pointer-events: none; transition: color 220ms ease, transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.oxm-eye svg { overflow: visible; }
+.oxm-eye-shut { transition: opacity 200ms ease; }
+.oxm-eye-open { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scaleY(0.15); transition: opacity 200ms ease, transform 300ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.oxm-item:hover .oxm-eye, .oxm-item:focus-within .oxm-eye { color: var(--v2-text-text-base); transform: scale(1.08); }
+.oxm-item:hover .oxm-eye-shut, .oxm-item:focus-within .oxm-eye-shut { opacity: 0; }
+.oxm-item:hover .oxm-eye-open, .oxm-item:focus-within .oxm-eye-open { opacity: 1; transform: scaleY(1); }
+/* The eye is the more-options menu: the host's menu button lies over the picture, invisible, and the eye grows when pointed at */
+.oxm-eye-menu { flex: none; position: relative; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; }
+.oxm-eye-menu > :not(.oxm-eye) { position: absolute; inset: 0; opacity: 0; display: flex; }
+.oxm-eye-menu > :not(.oxm-eye) * { width: 100%; height: 100%; min-width: 0; cursor: pointer; }
+.oxm-eye-menu:hover .oxm-eye, .oxm-eye-menu:focus-within .oxm-eye { transform: scale(1.3); color: var(--v2-text-text-base); }
+/* A pointer click leaves no box around the eye; only keyboard focus draws a ring. As the menu opens the eye tilts to one side and blinks. */
+.oxm-eye-menu:has(:focus-visible) { outline: ${focus}; outline-offset: 1px; }
+.oxm-eye-menu :focus { outline: none; }
+.oxm-eye-menu:active .oxm-eye, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye { animation: oxm-tilt 640ms ease-in-out; }
+.oxm-eye-menu:active .oxm-eye-open, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-open { animation: oxm-blink-open 640ms ease-in-out; }
+.oxm-eye-menu:active .oxm-eye-shut, .oxm-eye-menu:has([aria-expanded="true"]) .oxm-eye-shut { animation: oxm-blink-shut 640ms ease-in-out; }
+/* Only the middle of each animation is written; the start and end are the eye as it already is. */
+@keyframes oxm-tilt { 35%, 65% { transform: scale(1.3) rotate(13deg); } }
+@keyframes oxm-blink-open { 38%, 58% { opacity: 0; } }
+@keyframes oxm-blink-shut { 38%, 58% { opacity: 1; } }
+/* The update icon: an amber arrow with a thickening running down its shaft, as if it were downloading; no button chrome */
+.oxm-update {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; background: none;
+  color: var(--oxm-amber, ${warn}); opacity: 0.72; cursor: pointer; border-radius: 6px; transition: transform 200ms ease, opacity 200ms ease;
+}
+.oxm-update:hover, .oxm-update:focus-visible { transform: scale(1.12); opacity: 1; }
+.oxm-update:focus-visible { outline: ${focus}; outline-offset: 1px; }
+.oxm-update:disabled { opacity: 0.45; cursor: default; }
+.oxm-update svg { overflow: visible; width: 18px; height: 18px; }
+.oxm-dl-shaft rect { transform-box: fill-box; transform-origin: center; animation: oxm-thick 1.7s ease-in-out infinite; }
+.oxm-dl-shaft rect:nth-child(2) { animation-delay: 0.18s; }
+.oxm-dl-shaft rect:nth-child(3) { animation-delay: 0.36s; }
+.oxm-dl-shaft rect:nth-child(4) { animation-delay: 0.54s; }
+.oxm-dl-head { animation: oxm-head 1.7s ease-in-out infinite; animation-delay: 0.72s; }
+.oxm-item:hover .oxm-dl-shaft rect, .oxm-item:hover .oxm-dl-head { animation-duration: 1.2s; }
+@keyframes oxm-thick { 0%, 50%, 100% { transform: scaleX(1); opacity: 0.7; } 20% { transform: scaleX(2); opacity: 1; } }
+@keyframes oxm-head { 0%, 50%, 100% { stroke-width: 1.2; opacity: 0.7; } 20% { stroke-width: 2; opacity: 1; } }
+@keyframes oxm-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes oxm-slide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+/* The rest of the page eases too: banners and messages arrive, tags and chips pop in, tab buttons and fields ease on change */
+.oxm-banner { animation: oxm-slide 240ms ease backwards; }
+.oxm-empty, .oxm-end, .oxm-more, .oxm-preview, .oxm-issues, .oxm-error { animation: oxm-fade 260ms ease backwards; }
+.oxm-tag, .oxm-badge { animation: oxm-pop 240ms ease backwards; }
+.oxm-chip { animation: oxm-pop 260ms ease backwards; transition: color 160ms ease, background-color 200ms ease, border-color 200ms ease, transform 160ms ease; }
+.oxm-chip:hover { transform: translateY(-1px); }
+.oxm-chip:nth-child(2) { animation-delay: 30ms; } .oxm-chip:nth-child(3) { animation-delay: 60ms; } .oxm-chip:nth-child(4) { animation-delay: 90ms; }
+.oxm-chip:nth-child(5) { animation-delay: 120ms; } .oxm-chip:nth-child(6) { animation-delay: 150ms; } .oxm-chip:nth-child(n + 7) { animation-delay: 180ms; }
+.oxm-segmented button, .oxm-textarea, .oxm-search { transition: color 160ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease; }
+.oxm-section-head, .oxm-toolbar, .oxm-filters, .oxm-tabs { animation: oxm-fade 240ms ease backwards; }
+.oxm-icon img { animation: oxm-fade 320ms ease backwards; }
+.oxm-dot { transition: background-color 200ms ease; }
+.oxm-form, .oxm-confirm, .oxm-report, .oxm-self { animation: oxm-fade 240ms ease backwards; }
+.oxm-diff, .oxm-preview { transition: border-color 200ms ease, background-color 200ms ease; }
+
+/* Plugin icons: a neutral tile holding the plugin's image or a glyph; the category colour is the box's top line, not the icon */
 .oxm-icon {
   flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
-  width: 28px; height: 28px; border-radius: 7px; color: var(--oxm-tone, ${muted});
-  background: color-mix(in srgb, var(--oxm-tone, ${muted}) 14%, transparent);
+  width: 32px; height: 32px; border-radius: 8px; color: ${muted};
+  background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14));
+  outline: 0.5px solid ${border}; outline-offset: -0.5px;
 }
-.oxm-icon[data-size="large"] { width: 40px; height: 40px; border-radius: 10px; }
+.oxm-icon[data-size="large"] { width: 36px; height: 36px; border-radius: 9px; }
+.oxm-icon[data-size="huge"] { width: 52px; height: 52px; border-radius: 12px; }
 .oxm-icon img { width: 100%; height: 100%; object-fit: cover; }
-${AVATARS.map((name) => `.oxm-icon[data-tone="${name}"], .oxm-category[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
+${AVATARS.map((name) => `.oxm-item[data-tone="${name}"], .oxm-category[data-tone="${name}"], .oxm-chip[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
 
 /* Tags */
 .oxm-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
@@ -131,6 +265,24 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
   color: ${muted}; font-size: 12.5px; overflow-wrap: anywhere; text-align: center;
 }
 .oxm-empty[data-tone="danger"] { color: ${danger}; }
+.oxm-end { margin: 0; padding: 14px 12px 4px; text-align: center; font-size: 12px; color: ${muted}; }
+/* Category chips: a sideways-scrolling row, each marked with the category's colour */
+.oxm-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${muted} 45%, transparent) transparent; min-width: 0; }
+.oxm-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; box-sizing: border-box;
+  border: 0.5px solid ${border}; background: transparent; color: ${muted}; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.oxm-chip[data-tone]::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--oxm-tone, ${muted}) 85%, transparent); }
+.oxm-chip:hover { color: var(--v2-text-text-base); }
+.oxm-chip[aria-pressed="true"] {
+  color: var(--v2-text-text-base); font-weight: 530;
+  border-color: color-mix(in srgb, var(--oxm-tone, ${muted}) 60%, transparent);
+  background: color-mix(in srgb, var(--oxm-tone, ${muted}) 12%, transparent);
+}
+.oxm-chip:focus-visible { outline: ${focus}; outline-offset: 1px; }
+.oxm-chip .oxm-count { background: transparent; padding: 0; min-width: 0; height: auto; }
+.oxm-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.oxm-more { display: flex; justify-content: center; align-items: center; min-height: 48px; padding: 8px 0; }
 .oxm-badge {
   display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; height: 18px; border-radius: 5px;
   font-size: 11px; font-weight: 500; white-space: nowrap; color: ${muted};
@@ -150,17 +302,48 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-banner[data-tone="danger"] { color: ${danger}; border-color: color-mix(in srgb, ${danger} 35%, transparent); }
 .oxm-banner[data-tone="info"] { color: var(--v2-text-text-base); border-color: color-mix(in srgb, ${info} 35%, transparent); }
 .oxm-banner-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.oxm-banners { display: flex; flex-direction: column; gap: 8px; }
 .oxm-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 
-/* Details dialog */
-.oxm-detail { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+/* Details dialog: the plugin's card again, larger. The host draws the dialog, so its slots are styled through what they hold;
+   the host's title is kept for screen readers and the card's own name takes its place on screen. */
+[data-slot="dialog-container"]:has(.oxm-detail) { position: relative; animation: none !important; border: 0.5px solid ${border}; }
+[data-slot="dialog-content"]:has(.oxm-detail) { animation: none !important; }
+[data-slot="dialog-container"]:has(.oxm-detail):not([data-oxm-ready]) { opacity: 0; }
+[data-slot="dialog-container"]:has(.oxm-detail)::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 9%, transparent),
+    inset 0 14px 22px -15px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
+    inset 0 -11px 17px -10px rgba(0, 0, 0, 0.42);
+}
+${AVATARS.map((name) => `[data-slot="dialog-container"]:has(.oxm-detail[data-tone="${name}"]) { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join(String.fromCharCode(10))}
+[data-slot="dialog-container"]:has(.oxm-detail[data-glow="neutral"]) { --oxm-tone: ${muted}; }
+[data-slot="dialog-content"]:has(.oxm-detail) [data-slot="dialog-title-group"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[data-slot="dialog-content"]:has(.oxm-detail) [data-slot="dialog-header"] { position: absolute !important; top: 10px; inset-inline-end: 10px; z-index: 3; padding: 0 !important; margin: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; width: auto; }
+.oxm-detail { display: flex; flex-direction: column; gap: 14px; min-height: 400px; padding-top: 14px; }
+.oxm-detail-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: start; padding-inline-end: 30px; }
+.oxm-detail-icon { display: inline-flex; }
+.oxm-detail-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.oxm-detail-name { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; color: var(--v2-text-text-base); overflow-wrap: anywhere; }
+.oxm-detail .oxm-detail-desc { margin: 0; font-size: 13px; line-height: 1.5; color: ${muted}; overflow-wrap: anywhere; }
+.oxm-detail-desc > span { display: inline-block; }
+.oxm-detail-card .oxm-desc + .oxm-tags { position: relative; margin-top: 8px; padding-top: 10px; }
+.oxm-detail-card .oxm-desc + .oxm-tags::before {
+  content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px; pointer-events: none;
+  background: ${rule};
+}
+.oxm-detail-card .oxm-meta-line { font-size: 12px; }
+.oxm-detail-card .oxm-updated { font-size: 11.5px; }
+.oxm-detail-head { background: ${rule} top / 100% 1px no-repeat; padding-top: 12px; }
 .oxm-detail-head { display: flex; flex-direction: column; gap: 8px; }
 .oxm-detail-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+/* README images: shown once loaded, never wider than the text */
+.oxm-md-img { max-width: 100%; max-height: 420px; height: auto; object-fit: contain; vertical-align: middle; border-radius: 6px; opacity: 0; transition: opacity 320ms ease; }
+.oxm-md-img[data-loaded] { opacity: 1; }
 .oxm-verdict { font-size: 12px; color: ${success}; }
 .oxm-verdict[data-verdict="range"], .oxm-verdict[data-verdict="unknown"] { color: ${warn}; }
 .oxm-verdict[data-verdict="incompatible"] { color: ${danger}; }
-.oxm-readme { border-top: 0.5px solid ${border}; padding-top: 12px; overflow-wrap: anywhere; min-width: 0; }
+.oxm-readme { background: ${rule} top / 100% 1px no-repeat; padding-top: 12px; overflow-wrap: anywhere; min-width: 0; }
 
 /* README Markdown, rendered as inert elements */
 .oxm-md { font-size: 13px; line-height: 1.55; color: var(--v2-text-text-base); min-width: 0; }
@@ -168,14 +351,14 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-md h1, .oxm-md h2, .oxm-md h3, .oxm-md h4, .oxm-md h5, .oxm-md h6 { margin: 18px 0 6px; line-height: 1.3; font-weight: 600; }
 .oxm-md h1 { font-size: 18px; } .oxm-md h2 { font-size: 16px; } .oxm-md h3 { font-size: 14px; }
 .oxm-md h4, .oxm-md h5, .oxm-md h6 { font-size: 13px; }
-.oxm-md h1, .oxm-md h2 { padding-bottom: 4px; border-bottom: 0.5px solid ${border}; }
+.oxm-md h1, .oxm-md h2 { padding-bottom: 5px; background: ${rule} bottom / 100% 1px no-repeat; }
 .oxm-md p, .oxm-md ul, .oxm-md ol, .oxm-md blockquote, .oxm-md pre, .oxm-md .oxm-md-table { margin: 0 0 10px; }
 .oxm-md ul, .oxm-md ol { padding-inline-start: 22px; }
 .oxm-md ul { list-style: disc; } .oxm-md ol { list-style: decimal; } .oxm-md ul ul { list-style: circle; }
 .oxm-md li > ul, .oxm-md li > ol { margin: 2px 0 0; }
 .oxm-md li + li { margin-top: 2px; }
 .oxm-md blockquote { padding: 2px 12px; border-inline-start: 3px solid ${border}; color: ${muted}; }
-.oxm-md hr { border: 0; border-top: 0.5px solid ${border}; margin: 14px 0; }
+.oxm-md hr { border: 0; height: 1px; background: ${rule}; margin: 14px 0; }
 .oxm-md code { font-family: var(--v2-font-family-code, ui-monospace, monospace); font-size: 12px; padding: 1px 4px; border-radius: 4px; background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)); }
 .oxm-md pre { padding: 10px 12px; border-radius: 8px; overflow: auto; background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.12)); }
 .oxm-md pre code { padding: 0; background: none; font-size: 12px; white-space: pre; }
@@ -193,7 +376,6 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-confirm, .oxm-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .oxm-form .oxm-toolbar { padding: 0; }
 .oxm-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.oxm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
 .oxm-preview { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; border: 0.5px solid ${border}; }
 .oxm-preview[data-tone="warn"] { border-color: ${warn}; }
 .oxm-preview[data-tone="danger"] { border-color: ${danger}; }
@@ -204,6 +386,11 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-textarea:focus-visible { outline: ${focus}; outline-offset: 1px; }
 .oxm-textarea[aria-invalid="true"] { border-color: ${danger}; }
 .oxm-issues { margin: 0; padding-left: 18px; color: ${danger}; font-size: 12px; }
+.oxm-set-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 0.5px solid ${border}; border-radius: 8px; max-height: 240px; overflow: auto; }
+.oxm-set-plan li { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 6px 10px; font-size: 12.5px; min-width: 0; }
+.oxm-set-plan li + li { border-top: 0.5px solid ${border}; }
+.oxm-set-plan li > .oxm-mono { overflow-wrap: anywhere; min-width: 0; }
+.oxm-set-plan li[data-action="configured"] { opacity: 0.7; }
 .oxm-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
 .oxm-diff > div { min-width: 0; overflow: auto; max-height: 260px; }
 
@@ -280,6 +467,8 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 @media (max-width: 720px) {
   .oxm-filter-group { margin-inline-start: 0; }
   .oxm-search { max-width: none; flex-basis: 100%; }
+  .oxm-toolbar { flex-wrap: wrap; }
+  .oxm-toolbar .oxm-search { flex-basis: 100%; }
   .oxm-item { flex-wrap: wrap; }
   .oxm-results[data-layout="list"] .oxm-actions { width: 100%; justify-content: flex-end; }
   .oxm-diff { grid-template-columns: 1fr; }

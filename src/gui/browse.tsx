@@ -4,10 +4,11 @@
  * Visual language follows Settings › Extensions: pill tabs, a section heading with its actions on the right, and
  * one bordered card holding the rows. Colours come from the host's theme tokens only.
  */
-import { For, Show, createResource } from "solid-js"
-import { Store, type Context, type UiIconProps } from "@opencode/plugin/gui"
+import { For, Show } from "solid-js"
+import { Store, type Context, type UiIconProps, type UiMenuEntry } from "@opencode/plugin/gui"
 import { Schema } from "effect"
-import type { CatalogueItem } from "../types"
+import type { CatalogueItem, Category } from "../types"
+import { createLookup } from "./lookup"
 import type { Model } from "./model"
 
 export const STATUS_FILTERS = ["all", "active", "disabled", "failed"] as const
@@ -23,10 +24,12 @@ const schema = Schema.Struct({
   // A string, so a value saved by an earlier version (`loading`, `updates`…) still decodes; see statusFilter().
   status: Schema.String,
   installedSort: Schema.Literals(["configured", "name"]),
+  // Discover only: which results to show by whether they are already configured. Missing in older saves, so it takes its default.
+  discoverInstalled: Schema.Literals(["all", "hide", "only"]),
 })
 export const browseStore = Store.global(schema, {
-  section: "installed", layout: "list", source: "opendock", generation: "v2", category: "",
-  sort: "score", status: "all", installedSort: "configured",
+  section: "installed", layout: "grid", source: "opendock", generation: "v2", category: "",
+  sort: "score", status: "all", installedSort: "configured", discoverInstalled: "all",
 })
 export type Preferences = typeof schema.Type
 export type BrowsePrefs = {
@@ -102,6 +105,102 @@ export function GridGlyph() {
   )
 }
 
+/**
+ * The view icon: a closed eye that opens while the pointer is anywhere on the card. It is only a picture: the whole card
+ * opens the details when clicked (and the name is the keyboard's way in). The host's icon set has no closed eye, so both
+ * are drawn here; see styles.ts, `.oxm-eye`.
+ */
+export function EyeIcon() {
+  return (
+    <span class="oxm-eye" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+        <g class="oxm-eye-shut">
+          <path d="M2 7.2c1.6 2.6 3.7 3.8 6 3.8s4.4-1.2 6-3.8" />
+          <path d="M4.2 9.9 3.2 11.4M8 11v1.8M11.8 9.9l1 1.5" />
+        </g>
+        <g class="oxm-eye-open">
+          <path d="M1.5 8c1.7-3 3.9-4.5 6.5-4.5s4.8 1.5 6.5 4.5c-1.7 3-3.9 4.5-6.5 4.5S3.2 11 1.5 8Z" />
+          <circle cx="8" cy="8" r="1.9" />
+        </g>
+      </svg>
+    </span>
+  )
+}
+
+/**
+ * The eye as the card's more-options menu. The picture is the eye above; the host's own menu button lies over it, invisible,
+ * so it opens the menu, takes the keyboard focus and is named for assistive technology. (The host's icon set has no closed
+ * eye to give its button, which is why the picture is drawn here.)
+ */
+export function EyeMenu(props: { ctx: Context; label: string; items: readonly UiMenuEntry[] }) {
+  const Menu = props.ctx.ui.Menu
+  return (
+    <span class="oxm-eye-menu">
+      <EyeIcon />
+      <Menu label={props.label} items={props.items} placement="bottom-end" />
+    </span>
+  )
+}
+
+/**
+ * The update icon: a plain amber arrow, no box and no glow, with a thickening running down its shaft and into its head
+ * over and over, as if it were downloading. The label is its tooltip and accessible name; clicking it starts the update.
+ */
+export function UpdateIcon(props: { label: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      class="oxm-update"
+      aria-label={props.label}
+      title={props.label}
+      disabled={props.disabled}
+      onClick={(event) => {
+        event.stopPropagation()
+        props.onClick()
+      }}
+    >
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g class="oxm-dl-shaft" fill="currentColor" stroke="none">
+          <rect x="7.1" y="1.8" width="1.8" height="2.2" rx="0.9" />
+          <rect x="7.1" y="3.9" width="1.8" height="2.2" rx="0.9" />
+          <rect x="7.1" y="6" width="1.8" height="2.2" rx="0.9" />
+          <rect x="7.1" y="8.1" width="1.8" height="2.2" rx="0.9" />
+        </g>
+        <path class="oxm-dl-head" d="M4.8 8.4 8 11.6l3.2-3.2" />
+      </svg>
+    </button>
+  )
+}
+
+/** Moves the card's pointer position into `--mx` and `--my` (−1 to 1), which the glow's shadows follow for a little depth. */
+export function trackPointer(event: PointerEvent) {
+  const card = event.currentTarget as HTMLElement
+  const box = card.getBoundingClientRect()
+  if (box.width === 0 || box.height === 0) return
+  card.style.setProperty("--mx", String(Math.max(-1, Math.min(1, ((event.clientX - box.left) / box.width - 0.5) * 2)).toFixed(2)))
+  card.style.setProperty("--my", String(Math.max(-1, Math.min(1, ((event.clientY - box.top) / box.height - 0.5) * 2)).toFixed(2)))
+}
+
+export function releasePointer(event: PointerEvent) {
+  const card = event.currentTarget as HTMLElement
+  card.style.removeProperty("--mx")
+  card.style.removeProperty("--my")
+}
+
+/**
+ * Opens a card on a click anywhere on it that is not a control of its own. A click that ends a text selection, or that
+ * comes from a menu or dialog drawn elsewhere on the page, does nothing.
+ */
+export function openOnClick(open: () => void) {
+  return (event: MouseEvent) => {
+    const target = event.target as Element | null
+    if (!target || !(event.currentTarget as Element).contains(target)) return
+    if (window.getSelection()?.toString()) return
+    if (target.closest("button, a, input, label, select, textarea, [role='switch'], [role='menu'], [role='menuitem'], [data-oxm-stop]")) return
+    open()
+  }
+}
+
 /** The earlier name, kept for the report dialog. */
 export const Choices = Segmented
 
@@ -155,6 +254,31 @@ const CATEGORY_TONES: Record<string, string> = {
   testing: "green",
 }
 
+/**
+ * One chip per category, in the category's colour (the same colour as the line on its boxes), with how many plugins it
+ * holds. Picking one narrows Discover to it; "All" clears it. A row that scrolls sideways rather than wrapping.
+ */
+export function CategoryStrip(props: { label: string; all: string; value: string; categories: readonly Category[]; change: (value: string) => void }) {
+  const chips = () => [
+    { id: "", label: props.all, tone: undefined as string | undefined, count: undefined as number | undefined },
+    ...props.categories.map((category) => ({ id: category.id, label: category.label, tone: CATEGORY_TONES[category.id] ?? "gray", count: category.count as number | undefined })),
+  ]
+  return (
+    <div class="oxm-chips" role="group" aria-label={props.label}>
+      <For each={chips()}>
+        {(chip) => (
+          <button type="button" class="oxm-chip" data-tone={chip.tone} aria-pressed={chip.id === props.value} onClick={() => props.change(chip.id)}>
+            {chip.label}
+            <Show when={chip.count !== undefined}>
+              <span class="oxm-count">{chip.count}</span>
+            </Show>
+          </button>
+        )}
+      </For>
+    </div>
+  )
+}
+
 /** The category id of an item: OpenDock's own id, or the label of an added source matched to one. */
 export function categoryOf(item: Pick<CatalogueItem, "category" | "categoryLabel">): string {
   if (item.category && CATEGORY_ICONS[item.category]) return item.category
@@ -184,14 +308,14 @@ export function fallbackIcon(name: string, category = ""): UiIconProps["name"] {
  * A plugin's icon tile. The image, when the package declares one, comes from the main process as a validated
  * `data:` URL; this window never requests an image address itself.
  */
-export function PluginIcon(props: { ctx: Context; model: Model; name: string; version?: string; category?: string; size?: "small" | "large" }) {
-  const [image] = createResource(
+export function PluginIcon(props: { ctx: Context; model: Model; name: string; version?: string; category?: string; size?: "small" | "large" | "huge" }) {
+  const image = createLookup(
     () => (props.name && !props.name.includes(":") ? { name: props.name, version: props.version ?? "" } : undefined),
     (key) => props.model.icon(key.name, key.version),
   )
   return (
-    <span class="oxm-icon" data-size={props.size ?? "small"} data-tone={CATEGORY_TONES[props.category ?? ""] ?? "gray"} aria-hidden="true">
-      <Show when={image()} fallback={<props.ctx.ui.Icon name={fallbackIcon(props.name, props.category)} size={props.size === "large" ? "large" : "normal"} />}>
+    <span class="oxm-icon" data-size={props.size ?? "small"} aria-hidden="true">
+      <Show when={image()} fallback={<props.ctx.ui.Icon name={fallbackIcon(props.name, props.category)} size={props.size === "large" || props.size === "huge" ? "large" : "normal"} />}>
         {(src) => <img src={src()} alt="" draggable={false} />}
       </Show>
     </span>

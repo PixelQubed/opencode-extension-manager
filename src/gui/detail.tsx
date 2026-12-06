@@ -2,15 +2,20 @@
  * Package details: versions with a compatibility verdict each, links, health and the README; install or switch to
  * the selected version after an explicit confirmation every time.
  */
-import { For, Show, createMemo, createSignal, onMount } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import type { CatalogueItem, InstalledEntry, PackageDetail } from "../types"
-import { StateMessage } from "./browse"
+import { PluginIcon, StateMessage, Tag, categoryOf, categoryTone } from "./browse"
+import { ListingTags, UpdatedRow, flagTitle, stats } from "./card"
+import { createLookup } from "./lookup"
+import { displayName } from "./names"
+import { signalTags } from "./signals"
 import { confirmChange } from "./confirm"
 import { openIntelligence } from "./intelligence"
-import { compactNumber, defaultVersion, installWarnings, shortDate, verdictText } from "./format"
+import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
 import { Markdown } from "./markdown"
+import { enterDialog, fadeLines, revealBlocks } from "./morph"
 import { listedBy, onlyAdded } from "./sources"
 
 /** `item` is the catalogue row it was opened from, when there is one: it says which sources list the plugin. */
@@ -133,10 +138,37 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
     )
   }
 
+  // The header is the plugin's card again, larger: it is drawn from what the catalogue already said about the plugin, so it
+  // is there from the first frame while the package details load behind it.
+  const signals = createLookup(
+    () => props.name,
+    (name) => model.signals(name),
+  )
+  const listing = () => props.item ?? signals()?.listing ?? undefined
+  const shownName = () => displayName(props.name, listing()?.title || detail()?.title)
+  const description = () => listing()?.description || detail()?.description || signals()?.description || ""
+  const categoryInfo = () => ({ category: listing()?.category ?? signals()?.category ?? "", categoryLabel: listing()?.categoryLabel ?? signals()?.categoryLabel ?? "" })
+  const category = () => categoryOf(categoryInfo())
+  const flags = () => signalTags(signals(), Date.now())
+  const published = () => signals()?.published || props.item?.published
+  let readme: HTMLDivElement | undefined
+  let leave: (() => void) | undefined
+  onCleanup(() => leave?.())
+  let revealed = false
+  createEffect(() => {
+    if (!detail() || revealed) return
+    requestAnimationFrame(() => {
+      if (!readme || revealed) return
+      revealed = true
+      const bottom = readme.closest('[data-scrollable]')?.getBoundingClientRect().bottom ?? window.innerHeight
+      revealBlocks(Array.from(readme.querySelectorAll<HTMLElement>(".oxm-md > *")), bottom)
+    })
+  })
+
   return (
     <ui.Dialog
-      title={detail()?.title || props.name}
-      description={detail()?.description}
+      title={shownName()}
+      description={description() || undefined}
       size="x-large"
       footer={
         <>
@@ -147,21 +179,57 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
         </>
       }
     >
-      <div class="oxm-detail">
+      <div
+        class="oxm-detail"
+        ref={(element) => {
+          leave = enterDialog(element, locale())
+        }}
+        data-tone={category() ? categoryTone(categoryInfo()) : undefined}
+        data-glow={category() ? undefined : "neutral"}
+      >
+        <div class="oxm-detail-card">
+          <span class="oxm-detail-icon" data-part="icon">
+            <PluginIcon ctx={ctx} model={model} name={props.name} category={category()} version={entry()?.installedVersion} size="huge" />
+          </span>
+          <div class="oxm-detail-main" data-part="body">
+            <h2 class="oxm-detail-name" data-part="name" title={props.name}>
+              {shownName()}
+            </h2>
+            <RevealText text={description()} />
+            <div class="oxm-tags" data-part="tags">
+              <ListingTags ctx={ctx} item={listing()} />
+              <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagTitle(t, locale(), signals(), published(), flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
+              <Show when={entry()}>
+                <Tag tone="success" title={entry()!.spec}>
+                  <ui.Icon name="check-small" size="small" />
+                  {t("discover.installed")}
+                </Tag>
+              </Show>
+            </div>
+            <div class="oxm-meta-line" data-part="meta">
+              <Show when={category()}>
+                <span class="oxm-category" data-tone={categoryTone(categoryInfo())}>{categoryInfo().categoryLabel}</span>
+              </Show>
+              <For each={stats(t, locale(), listing(), true)}>{(stat) => <span>{stat}</span>}</For>
+              <Show when={detail()?.license}>
+                <span>{t("detail.license", { license: detail()!.license })}</span>
+              </Show>
+              <Show when={(detail()?.maintainers.length ?? 0) > 0}>
+                <span>{t("detail.maintainers", { names: detail()!.maintainers.slice(0, 5).join(", ") })}</span>
+              </Show>
+            </div>
+            <UpdatedRow ctx={ctx} published={published()} />
+          </div>
+        </div>
         <Show when={failure()}><StateMessage ctx={ctx} error text={failure()} action={t("retry")} run={() => void load(true)} /></Show>
         <Show when={detail()} fallback={<Show when={!failure()}><StateMessage ctx={ctx} busy text={t("loading")} /></Show>}>
           {(current) => (
             <>
-              <div class="oxm-detail-head">
+              <div class="oxm-detail-head" data-enter>
                 <div class="oxm-detail-row">
-                  <span class="oxm-mono">{current().name}</span>
-                  <Show when={entry()}>
+                  {/* The configured spec already names the package, so the bare name is shown only when it is not installed. */}
+                  <Show when={entry()} fallback={<span class="oxm-mono oxm-muted">{current().name}</span>}>
                     <span class="oxm-badge" data-tone="success">{t("detail.configuredAs", { spec: entry()!.spec })}</span>
-                  </Show>
-                  <Show when={current().health !== "unknown"}>
-                    <span class="oxm-badge" data-health={current().health} title={current().healthReasons.join("\n") || undefined}>
-                      {t(`health.${current().health}`)}
-                    </span>
                   </Show>
                   <span class="oxm-spacer" />
                   <ui.Button size="small" variant="neutral" onClick={() => openIntelligence(ctx, model, { name: props.name, version: version(), key: entry()?.key })}>{t("intelligence.button")}</ui.Button>
@@ -206,18 +274,8 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
                     <div class="oxm-banner" data-tone="warn">{t("install.warning.deprecated", { reason: selected()!.deprecated })}</div>
                   </Show>
                 </Show>
-                <div class="oxm-detail-row oxm-muted">
-                  <Show when={props.item?.stars !== undefined}><span>{t("stat.stars", { count: compactNumber(props.item!.stars!, locale()) })}</span></Show>
-                  <Show when={props.item?.downloadsMonth !== undefined}><span>{t("stat.downloads", { count: compactNumber(props.item!.downloadsMonth!, locale()) })}</span></Show>
-                  <Show when={current().license}>
-                    <span>{t("detail.license", { license: current().license })}</span>
-                  </Show>
-                  <Show when={current().maintainers.length > 0}>
-                    <span>{t("detail.maintainers", { names: current().maintainers.slice(0, 5).join(", ") })}</span>
-                  </Show>
-                </div>
               </div>
-              <div class="oxm-readme">
+              <div class="oxm-readme" data-enter ref={readme}>
                 <Show when={current().readme} fallback={<div class="oxm-empty">{t("detail.noReadme")}</div>}>
                   <Markdown ctx={ctx} text={current().readme} repository={current().repository} />
                   <Show when={current().readmeTruncated}>
@@ -231,4 +289,16 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
       </div>
     </ui.Dialog>
   )
+}
+
+/** A paragraph whose words fade in line by line as the dialog opens; written as text, and split into words by morph.ts. */
+function RevealText(props: { text: string }) {
+  let element!: HTMLParagraphElement
+  createEffect(() => {
+    const text = props.text
+    element.textContent = text
+    // Text that arrives after the dialog has opened fades in the same way, at once.
+    if (text && element.closest(".oxm-detail")?.hasAttribute("data-entered")) fadeLines(element)
+  })
+  return <p class="oxm-desc oxm-detail-desc" data-part="desc" data-reveal ref={element} />
 }

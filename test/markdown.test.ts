@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type Block, type Inline, inline, parseMarkdown, plain, safeLink } from "../src/core/markdown"
+import { type Block, type Inline, inline, parseMarkdown, plain, publicImageUrl, safeImage, safeLink } from "../src/core/markdown"
 
 const types = (blocks: readonly Block[]) => blocks.map((block) => block.type)
 const text = (nodes: readonly Inline[]) => plain(nodes)
@@ -115,5 +115,53 @@ describe("README Markdown", () => {
     const started = performance.now()
     parseMarkdown(deep + "a\n".repeat(20_000))
     expect(performance.now() - started).toBeLessThan(3000)
+  })
+})
+
+describe("safeImage", () => {
+  const repo = "https://github.com/acme/tool"
+  test("an https address loads; anything else stays a placeholder", () => {
+    expect(safeImage("https://img.shields.io/npm/v/x.svg")).toBe("https://img.shields.io/npm/v/x.svg")
+    expect(safeImage("http://example.com/a.png")).toBe("")
+    expect(safeImage("data:image/png;base64,AAAA")).toBe("")
+    expect(safeImage("javascript:alert(1)")).toBe("")
+    expect(safeImage("file:///c:/a.png")).toBe("")
+    expect(safeImage("//example.com/a.png")).toBe("")
+    expect(safeImage("")).toBe("")
+  })
+
+  test("an address on the owner's machine or network is refused", () => {
+    for (const bad of [
+      "https://localhost/a.png",
+      "https://127.0.0.1/a.png",
+      "https://192.168.1.5/a.png",
+      "https://2130706433/a.png",
+      "https://0x7f.0.0.1/a.png",
+      "https://[::1]/a.png",
+      "https://intranet/a.png",
+      "https://printer.local/a.png",
+      "https://nas.lan/a.png",
+      "https://img.example.com:8443/a.png",
+      "https://user:secret@img.example.com/a.png",
+    ]) {
+      expect(safeImage(bad)).toBe("")
+    }
+    expect(publicImageUrl("https://img.shields.io/a.svg")).toBe(true)
+    expect(publicImageUrl("https://raw.githubusercontent.com/o/r/HEAD/a.png")).toBe(true)
+  })
+
+  test("a GitHub blob address is read from the raw file", () => {
+    expect(safeImage("https://github.com/acme/tool/blob/main/docs/a.png?raw=true")).toBe("https://raw.githubusercontent.com/acme/tool/main/docs/a.png")
+    expect(safeImage("https://github.com/acme/tool/raw/main/a.png")).toBe("https://raw.githubusercontent.com/acme/tool/main/a.png")
+  })
+
+  test("a relative path is read from the repository's raw files, and cannot leave it", () => {
+    expect(safeImage("docs/a.png", repo)).toBe("https://raw.githubusercontent.com/acme/tool/HEAD/docs/a.png")
+    expect(safeImage("./a.png", `${repo}.git`)).toBe("https://raw.githubusercontent.com/acme/tool/HEAD/a.png")
+    expect(safeImage("/a.png", repo)).toBe("https://raw.githubusercontent.com/acme/tool/HEAD/a.png")
+    expect(safeImage("../../other/x/HEAD/a.png", repo)).toBe("")
+    expect(safeImage("a.png", "")).toBe("")
+    expect(safeImage("a.png", "https://example.com/acme/tool")).toBe("")
+    expect(safeImage("a.png", "https://gitlab.com/acme/tool")).toBe("https://gitlab.com/acme/tool/-/raw/HEAD/a.png")
   })
 })

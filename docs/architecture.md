@@ -6,8 +6,8 @@
 Settings page (renderer)          main process (Desktop)                OpenCode server (sidecar)
 src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                     /api/plugin, /check, /update
   model.ts  (state, one change)     manager.ts ──▶ cli.ts  ──▶ opencode plugin add|remove
-  page.tsx  (installed, discover)              ──▶ config.ts (JSONC, atomic, drift-checked)
-  detail.tsx (versions, README)                ──▶ runtime.ts ──HTTP──▶ sidecar endpoint
+  page.tsx  (tabs) → installed.tsx, discover.tsx, card.tsx    ──▶ config.ts (JSONC, atomic, drift-checked)
+  detail.tsx, morph.ts (dialog, README)        ──▶ runtime.ts ──HTTP──▶ sidecar endpoint
                                      catalogue (src/core/*) ──▶ OpenDock MCP, npm registry
 ```
 
@@ -84,13 +84,18 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     the host offers no supported way to add to that tab. Patching the host or its DOM was ruled out, so the owner
     chose a page of its own ("Plugin manager") that follows the Extensions page: pill tabs, a section heading with
     its actions on the right, bordered cards of rows, theme tokens only. The MCPs and Skills tabs are untouched.
-17. **Plugin icons only where the package declares one.** The main process reads `opencode.icon` (or `icon`) from
-    the exact version's manifest, fetches that file from jsDelivr's npm mirror through the guarded fetch, accepts
-    PNG, JPEG, GIF or WebP by its own bytes up to 256 KiB (never SVG), caches it by package and version, and hands
-    the window a `data:` URL. Everything else shows its category's glyph. Icons can be switched off.
+17. **Plugin icons from two places.** The main process first reads `opencode.icon` (or `icon`) from the exact
+    version's manifest and fetches that file from jsDelivr's npm mirror. Without one it reads the plugin's OpenDock
+    page (`/plugins/<slug>`, never the redirecting slashed address) and takes the GitHub avatar the page preloads
+    for the plugin's owner (`avatarOf`: GitHub's avatar host only, `/u/<id>` paths only, `u`, `v` and a 96 px size
+    kept, nothing else forwarded). The avatar is read again once a day, so a changed GitHub avatar follows; a failed
+    read keeps the cached image and is not repeated for an hour. Every request goes through the guarded fetch; an
+    image must be PNG, JPEG, GIF or WebP by its own bytes, up to 256 KiB (never SVG); the window receives a `data:`
+    URL. Plugins OpenDock does not list show their category's glyph. The category colour is not on the icon: each
+    box carries a faint line along its top edge in the category's colour. Icons can be switched off.
 18. **READMEs are parsed, not injected.** `src/core/markdown.ts` reads a README into plain values that
     `src/gui/markdown.tsx` renders as ordinary elements: headings, lists, tables, quotes and code (through the
-    host's code block). Raw HTML is reduced to text, images become placeholders and are never loaded, and a link
+    host's code block). Raw HTML is reduced to text. An image loads only when `safeImage` (`src/core/markdown.ts`) accepts its address: `https:` only, GitHub `blob` addresses read as `raw.githubusercontent.com`, and a relative path resolved inside the package's own GitHub or GitLab repository, never outside it. It is requested lazily without a referrer, and one that fails to load becomes a placeholder. A link
     opens only on click, in the system browser, and only to an `http(s)` address or a path inside the package's own
     GitHub or GitLab repository.
 19. **The manager's own options are declared and live.** `package.json` `opencode.options` declares `registry`,
@@ -123,6 +128,42 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     paths only), with Desktop's environment as the fallback and a note when the two cannot be matched. Scopes are
     shown in the plugin's read order, and a value a later file sets again is marked with the file that wins, using
     the descriptor's `combine` rules for lists and maps. Inherited values are masked before they are combined.
+24. **Discover pages, windows and annotates its list.** Every source answers a page at a time (`offset`, 50 per
+    page, `hasMore`), each page read from the source's first result so a page repeats no earlier request (answers are
+    cached). npm pages through its ranking 250 raw results at a time; added sources are read whole; OpenDock, which
+    has no offset and caps a request at 50, is walked as slices by category, compatibility filter and sort, without
+    repeats, so it reaches more but not necessarily all (the list says so when it ends short). The window draws rows
+    in chunks of 12 and replaces far chunks with an empty box of their measured height (`windowed.tsx`), so a long
+    list keeps few rows on the page and requests icons and row signals only for rows about to be seen. Row signals
+    (`Catalogue.signals`: npm deprecation and install scripts, OpenDock archived and newest publication date) are
+    asked per drawn row, four at a time, from the caches the details dialog uses; unknown is never shown as a
+    problem.
+25. **A plugin set is data, applied through the normal install paths.** `core/plugin-set.ts` builds and strictly reads
+    the exchange file (specs and enabled flags only; local plugins and the manager itself excluded) and plans an
+    import against the configured entries. `gui/pluginset.tsx` only drives existing, confirmed bridge methods
+    (`install`, `installGit`, `setEnabled`) one at a time; no new main-process method exists, so a set cannot do
+    anything an owner could not do by hand, and nothing from the file reaches a command unvalidated.
+
+26. **Cards and the details dialog are drawn from the catalogue's data and animated with the Web Animations API.**
+    `card.tsx` holds what a card shows (tags, figures, the counting "Updated" row) so Installed, Discover and the
+    dialog agree, and `names.ts` turns a package name into the name people use. The dialog's header is the card
+    again; `morph.ts` grows the host's dialog container out of the card that was clicked (the icon and the text
+    column start as small boxes at the card's size and merge into the large one, new rows fade in line by line) and
+    shrinks it back on close. Animations use the individual `translate`, `scale`, `clip-path` and `opacity`
+    properties so they compose with the host's own placement, and each one is skipped when the system asks for
+    reduced motion (`rise.ts`, `smooth.ts` and the stylesheet do the same). The dialog's chrome is styled through the
+    host's `data-slot` attributes with `:has(.oxm-detail)`; a host that renames them loses the styling and the grow
+    animation, not the dialog.
+27. **No `createResource` in the window.** The host wraps plugin pages in a Suspense boundary, and every pending
+    resource put the whole page back to its fallback, hiding the list and losing the scroll position. Lookups use
+    `createLookup` (`lookup.ts`), a plain signal, and a test forbids `createResource` under `src/gui`.
+28. **Dependencies are kept to one.** The package depends only on `jsonc-parser`. `@opencode/plugin` and `effect` are
+    peer dependencies marked optional, because OpenCode provides both to plugins at run time; they stay declared so
+    the supported range is visible, but npm does not install the SDK and its tooling beside the plugin. The bundle
+    holds only what it imports; the build's own dependency tree is covered by `overrides` and `npm audit`.
+29. **Images are the one thing the window requests itself.** Everything else goes through the main process's guarded
+    fetch. `safeImage` and `publicImageUrl` (`src/core/markdown.ts`) decide what may be requested: public `https:`
+    names only, or a path inside the package's own repository.
 
 ## IPC naming constraint
 
