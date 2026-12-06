@@ -1,16 +1,17 @@
-# Publishing 1.1.0
+# Publishing 1.1.1
 
-Nothing here has been run against the registry. Publishing, pushing and merging each need the owner's approval.
+Nothing here has been run against the registry. Publishing needs the owner's approval. The work is merged into `main`
+and tagged `v1.1.1`.
 
 ## The release
 
 | Item | Value |
 | --- | --- |
 | Package | `@pixelqubed/opencode-extension-manager` |
-| Version | `1.1.0`, a stable version: the workflow publishes it under `latest` |
-| Source | The merge commit on `main` that the Linux qualify run passes (the work is on `feat/discover-infinite-scroll` until then) |
-| Tarball | `pixelqubed-opencode-extension-manager-1.1.0.tgz`, produced by `scripts/pack.mjs` |
-| SHA-256 | `8d550654a68ec2e80cde8dfe374ce3fd8b0e954a729a433d45f81a670d70718b`, from the Linux qualify run of commit `2331c2a` (see step 1). It equals the Windows pack of the same commit. Later commits that change only `docs/` do not change the tarball. |
+| Version | `1.1.1`, a stable version: the workflow publishes it under `latest` |
+| Source | `main`, at or after the commit tagged `v1.1.1` (the merge commit `633fb1b`) |
+| Tarball | `pixelqubed-opencode-extension-manager-1.1.1.tgz`, produced by `scripts/pack.mjs` |
+| SHA-256 | Not recorded yet: take it from the Linux qualify run of 1.1.1 (step 1). Commits that change only `docs/` do not change the tarball. |
 | Evidence | [1.x interface checks](qualification.md#interface-checks-for-1x-6-december-2026). The milestone record for the earlier candidates is unchanged. |
 
 The Windows and Linux packs hold the same files, but gzip output can differ between Node builds, so the Linux
@@ -30,41 +31,18 @@ environment `npm-publish`. These names must not change.
 
 ## Steps (owner)
 
-1. **Qualify on Linux, without publishing.** Push the branch and dispatch the workflow on it with **publish**
-   unticked:
+1. **Qualify on Linux, without publishing.** Dispatch the workflow on `main` with **publish** unticked:
 
    ```powershell
-   git push -u origin feat/discover-infinite-scroll
-   ```
-
-   ```powershell
-   gh workflow run publish.yml --ref feat/discover-infinite-scroll -f publish=false
+   gh workflow run publish.yml --ref main -f publish=false
    ```
 
    Every step of `qualify` must pass, including the check that the Linux build reproduces the committed `dist/` bundle
-   byte for byte and that `1.1.0` is not on npm yet. Note the SHA-256 the run summary shows. If it fails, stop.
+   byte for byte and that `1.1.1` is not on npm yet. Note the SHA-256 the run summary shows. If it fails, stop. Not run
+   yet for 1.1.1: the earlier run for 1.1.0 does not count, because the version and the bundle changed.
 
-   **Done** in run [47658671901](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47658671901) on
-   `2331c2a` (6 December 2026). Every qualify step passed, including the reproduced bundle and the production
-   dependency audit (0 vulnerabilities), and the Linux SHA-256 equalled the local one. Run it again if the packaged
-   files (`src`, `dist`, `README.md`, `CHANGELOG.md`) change before publishing.
-
-2. **Merge into `main`** (review the branch first), so the publish job, which runs only on `main`, sees the same
-   commits. Open a pull request, or fast-forward:
-
-   ```powershell
-   git switch main
-   ```
-
-   ```powershell
-   git merge --ff-only feat/discover-infinite-scroll
-   ```
-
-   ```powershell
-   git push origin main
-   ```
-
-   If a merge commit is made instead, run step 1 again on `main` and use that run's hash.
+2. **Merge into `main`.** Done: `feat/discover-infinite-scroll` and `chore/rc2-release-qualification` are both merged,
+   so the publish job, which runs only on `main`, sees the same commits.
 
 3. **Publish** from `main`, giving the SHA-256 from the qualify run so the run publishes only those exact bytes:
 
@@ -77,22 +55,15 @@ environment `npm-publish`. These names must not change.
 4. **Check the registry.** Allow a few minutes for processing:
 
    ```powershell
-   npm view @pixelqubed/opencode-extension-manager@1.1.0 dist.integrity dist-tags --prefer-online
+   npm view @pixelqubed/opencode-extension-manager@1.1.1 dist.integrity dist-tags --prefer-online
    ```
 
-   `latest` must read `1.1.0`. `next` still reads `0.2.0-rc.2`; leave it or move it, as you prefer.
+   `latest` must read `1.1.1`. `next` still reads `0.2.0-rc.2`; leave it or move it, as you prefer.
 
-5. **Tag the release:**
+5. **Tag.** `v1.1.1` already exists on the merge commit `633fb1b` and is pushed. Move it only if the published commit
+   is a different one.
 
-   ```powershell
-   git tag v1.1.0 <the main commit the workflow ran on>
-   ```
-
-   ```powershell
-   git push origin v1.1.0
-   ```
-
-If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-extension-manager@1.1.0 "<reason>"`.
+If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-extension-manager@1.1.1 "<reason>"`.
 `npm unpublish` is possible only within 72 hours, and the version number can never be reused.
 
 ## Upgrading the live installation (separate approval)
@@ -100,7 +71,7 @@ If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-exte
 1. Close OpenCode Desktop.
 2. Check that no Desktop profile has a pending update, because its installer closes every Desktop.
 3. Replace only the manager's line in `%USERPROFILE%\.config\opencode\opencode.json`, keeping a copy of the file.
-   The new line is `@pixelqubed/opencode-extension-manager@1.1.0`, or the `file:///…` URL that
+   The new line is `@pixelqubed/opencode-extension-manager@1.1.1`, or the `file:///…` URL that
    `scripts/install-local.mjs` prints.
 4. Start Desktop.
 
