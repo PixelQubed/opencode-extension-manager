@@ -1,13 +1,15 @@
 /**
- * Plugin icons, only where the package itself declares one.
+ * Plugin icons, from two places and nowhere else.
  *
- * - The icon is the file a published version names in `opencode.icon` (or the common top-level `icon` field).
- *   Nothing is guessed: no repository avatars, no favicons, no README images.
- * - The file is read from that exact version through jsDelivr's npm mirror, with the catalogue's network guard:
- *   HTTPS only, public addresses only, no redirects.
- * - It must be a PNG, JPEG, GIF or WebP by its own bytes (not by its name or content type), at most 256 KiB.
+ * - First, the file a published version names in `opencode.icon` (or the common top-level `icon` field), read from
+ *   that exact version through jsDelivr's npm mirror. That is the plugin's own artwork.
+ * - Otherwise the avatar OpenDock's page for the plugin shows, which is the GitHub avatar of its owner. It is read
+ *   again once a day, so a changed GitHub avatar reaches the list the next day. No favicons, no README images.
+ * - Every request uses the catalogue's network guard: HTTPS only, public addresses only, no redirects.
+ * - An image must be a PNG, JPEG, GIF or WebP by its own bytes (not by its name or content type), at most 256 KiB.
  *   SVG is refused: it can carry script and external references.
- * - Accepted files are cached on disk by package and version; a package without an icon is remembered for a day.
+ * - Accepted files are cached on disk; a plugin without an icon is remembered for a day, and a failed request is
+ *   not repeated for an hour (an avatar already cached keeps showing meanwhile).
  * - The window receives a `data:` URL and never requests an image address itself.
  */
 import { createHash } from "node:crypto"
@@ -19,6 +21,8 @@ import { isPackageName } from "../core/spec"
 export const MAX_ICON_BYTES = 256 * 1024
 const MISS_MS = 24 * 60 * 60 * 1000
 const CDN = "https://cdn.jsdelivr.net/npm"
+const AVATAR_MS = 24 * 60 * 60 * 1000
+const RETRY_MS = 60 * 60 * 1000
 
 export type IconType = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
@@ -50,6 +54,8 @@ export interface IconDeps {
   readonly fetch: Fetch
   /** The version and declared path a package's manifest gives. */
   declared(name: string, version: string): Promise<{ version: string; path: string }>
+  /** The avatar address OpenDock shows for a package, or "" when it lists none. */
+  avatar?(name: string): Promise<string>
   readonly enabled: () => boolean
   readonly now?: () => number
 }
@@ -88,11 +94,48 @@ export class Icons {
     const key = `${name}@${version}`
     const pending = this.inflight.get(key)
     if (pending) return pending
-    const run = this.load(name, version)
-      .catch(() => "")
-      .finally(() => this.inflight.delete(key))
+    const run = this.resolve(name, version).finally(() => this.inflight.delete(key))
     this.inflight.set(key, run)
     return run
+  }
+
+  /** The package's own icon, else OpenDock's avatar for it, else "". */
+  private async resolve(name: string, version: string): Promise<string> {
+    const own = await this.load(name, version).catch(() => "")
+    if (own || !this.deps.avatar) return own
+    return this.avatar(name).catch(() => "")
+  }
+
+  private async avatar(name: string): Promise<string> {
+    const table = await this.table()
+    const key = `avatar:${name}`
+    const known = table[key]
+    if (known && this.now() - known.at < (known.file ? AVATAR_MS : MISS_MS)) return known.file ? this.read(known.file, known.type) : ""
+    try {
+      const url = await this.deps.avatar!(name)
+      const found = url ? await this.download(url) : undefined
+      table[key] = found ? { file: found.file, type: found.type, at: this.now() } : { file: "", type: "", at: this.now() }
+      await this.save()
+      return found ? toDataUrl(found.bytes, found.type) : ""
+    } catch {
+      // OpenDock or GitHub did not answer: keep showing what is cached and ask again in an hour.
+      table[key] = { file: known?.file ?? "", type: known?.type ?? "", at: this.now() - (known?.file ? AVATAR_MS : MISS_MS) + RETRY_MS }
+      await this.save().catch(() => undefined)
+      return known?.file ? this.read(known.file, known.type) : ""
+    }
+  }
+
+  /** Fetches an image and stores it by its hash; undefined when it is not an acceptable raster image. */
+  private async download(url: string): Promise<{ file: string; type: IconType; bytes: Uint8Array } | undefined> {
+    const response = await this.deps.fetch(url, { headers: { accept: "image/png,image/jpeg,image/gif,image/webp" }, signal: AbortSignal.timeout(10_000) })
+    if (!response.ok) throw new Error(`icon request answered HTTP ${response.status}`)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    const type = bytes.byteLength <= MAX_ICON_BYTES ? sniffImage(bytes) : undefined
+    if (!type) return undefined
+    const file = `${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}.${type.slice(6)}`
+    await mkdir(this.deps.dir, { recursive: true })
+    await writeFile(join(this.deps.dir, file), bytes)
+    return { file, type, bytes }
   }
 
   private async load(name: string, version: string): Promise<string> {

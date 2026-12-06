@@ -1,6 +1,6 @@
 {
   "name": "@pixelqubed/opencode-extension-manager",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Extension manager for OpenCode V2 Desktop: discover plugins through OpenDock and npm, check compatibility, read details and READMEs, install exact versions, update, remove and enable or disable plugins with accurate runtime status.",
   "author": "PixelQubed",
   "license": "MIT",
@@ -87,7 +87,7 @@
           "type": "boolean",
           "title": "Plugin icons",
           "default": true,
-          "description": "Download the icon a plugin declares in its own package (opencode.icon or icon). Off shows category icons only and makes no image requests."
+          "description": "Show plugin icons: the image a plugin declares in its own package (opencode.icon or icon), otherwise the GitHub avatar OpenDock shows for its owner, read again daily. Off shows category icons only and makes no image requests."
         },
         "idleUpdates": {
           "type": "boolean",

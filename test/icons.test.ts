@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { avatarOf, readAvatar } from "../src/core/opendock"
 import { Icons, MAX_ICON_BYTES, iconPath, sniffImage } from "../src/main/icons"
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
@@ -100,5 +101,134 @@ describe("icon cache", () => {
     const file = (await readdir(dir)).find((name) => name.endsWith(".png"))!
     await writeFile(join(dir, file), SVG)
     expect(await icons().get("pkg", "1.2.3")).toBe("")
+  })
+})
+
+const AVATAR = "https://avatars.githubusercontent.com/u/6192554?v=4&s=96"
+const PAGE = `<head><link rel="preload" href="https://avatars.githubusercontent.com/u/6192554?u=fa56&amp;v=4&amp;s=144" as="image"/><link rel="icon" href="/icon.svg"/></head>`
+
+describe("OpenDock avatar", () => {
+  test("is the first GitHub avatar the plugin page preloads, kept to its version hash at 96 px", () => {
+    expect(avatarOf(PAGE)).toBe("https://avatars.githubusercontent.com/u/6192554?u=fa56&v=4&s=96")
+    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1?v=4&amp;s=48" as="image"/>')).toBe("https://avatars.githubusercontent.com/u/1?v=4&s=96")
+  })
+
+  test("nothing else on a page can become the request", () => {
+    expect(avatarOf("")).toBe("")
+    expect(avatarOf('<link rel="preload" href="https://evil.example/u/1?v=4" as="image"/>')).toBe("")
+    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com.evil.example/u/1" as="image"/>')).toBe("")
+    expect(avatarOf('<link rel="preload" href="http://avatars.githubusercontent.com/u/1" as="image"/>')).toBe("")
+    expect(avatarOf('<link rel="preload" href="https://user@avatars.githubusercontent.com/u/1" as="image"/>')).toBe("")
+    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1/../../x" as="image"/>')).toBe("")
+    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1" as="script"/>')).toBe("")
+    expect(avatarOf('<img src="https://avatars.githubusercontent.com/u/1?v=4"/>')).toBe("")
+    // Unexpected query values are dropped, not forwarded.
+    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1?v=4&amp;x=../y&amp;u=zz!" as="image"/>')).toBe("https://avatars.githubusercontent.com/u/1?v=4&s=96")
+  })
+
+  test("is read from the plugin's own page; an unlisted plugin has none", async () => {
+    const seen: string[] = []
+    const fetch = (async (url: string) => {
+      seen.push(url)
+      return url.includes("missing") ? new Response("no", { status: 404 }) : new Response(PAGE)
+    }) as never
+    expect(await readAvatar(fetch, "@acme/opencode-x")).toContain("/u/6192554")
+    expect(await readAvatar(fetch, "opencode-missing")).toBe("")
+    expect(seen).toEqual(["https://www.opendock.net/plugins/acme--opencode-x", "https://www.opendock.net/plugins/opencode-missing"])
+    await expect(readAvatar((async () => new Response("down", { status: 502 })) as never, "pkg")).rejects.toThrow("HTTP 502")
+  })
+})
+
+describe("icon cache with OpenDock avatars", () => {
+  let dir = ""
+  let requests: string[] = []
+  let declared = { version: "1.0.0", path: "" }
+  let avatarUrl = AVATAR
+  let avatarBytes: Uint8Array = PNG
+  let down = false
+  let now = 5_000_000
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+  const icons = () =>
+    new Icons({
+      dir,
+      fetch: (async (url: string) => {
+        requests.push(url)
+        if (down) throw new Error("offline")
+        return new Response(avatarBytes as unknown as BodyInit)
+      }) as never,
+      declared: async () => declared,
+      avatar: async () => {
+        requests.push("page")
+        if (down) throw new Error("offline")
+        return avatarUrl
+      },
+      enabled: () => true,
+      now: () => now,
+    })
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "oxm-avatars-"))
+    requests = []
+    declared = { version: "1.0.0", path: "" }
+    avatarUrl = AVATAR
+    avatarBytes = PNG
+    down = false
+    now = 5_000_000
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  test("a package without its own icon shows the OpenDock avatar, read once and cached", async () => {
+    const first = await icons().get("pkg", "1.0.0")
+    expect(first).toBe(`data:image/png;base64,${Buffer.from(PNG).toString("base64")}`)
+    expect(requests).toEqual(["page", AVATAR])
+    expect(await icons().get("pkg", "1.0.0")).toBe(first)
+    // Another version of the same plugin does not read the page again.
+    expect(await icons().get("pkg", "1.0.1")).toBe(first)
+    expect(requests).toEqual(["page", AVATAR])
+  })
+
+  test("a declared icon wins over the avatar", async () => {
+    declared = { version: "1.0.0", path: "icon.png" }
+    await icons().get("pkg", "1.0.0")
+    expect(requests).toEqual(["https://cdn.jsdelivr.net/npm/pkg@1.0.0/icon.png"])
+  })
+
+  test("a changed GitHub avatar arrives within a day", async () => {
+    const before = await icons().get("pkg", "1.0.0")
+    avatarBytes = jpeg
+    now += 23 * 60 * 60 * 1000
+    expect(await icons().get("pkg", "1.0.0")).toBe(before)
+    now += 2 * 60 * 60 * 1000
+    const after = await icons().get("pkg", "1.0.0")
+    expect(after).toBe(`data:image/jpeg;base64,${Buffer.from(jpeg).toString("base64")}`)
+  })
+
+  test("when OpenDock is down the cached avatar keeps showing, and the failure is not repeated for an hour", async () => {
+    const before = await icons().get("pkg", "1.0.0")
+    now += 25 * 60 * 60 * 1000
+    down = true
+    requests = []
+    expect(await icons().get("pkg", "1.0.0")).toBe(before)
+    expect(await icons().get("pkg", "1.0.0")).toBe(before)
+    expect(requests).toEqual(["page"])
+    now += 61 * 60 * 1000
+    await icons().get("pkg", "1.0.0")
+    expect(requests).toEqual(["page", "page"])
+  })
+
+  test("an unlisted plugin, an unusable image and a first failure show no icon and are remembered", async () => {
+    avatarUrl = ""
+    expect(await icons().get("unlisted", "1.0.0")).toBe("")
+    expect(await icons().get("unlisted", "1.0.0")).toBe("")
+    expect(requests).toEqual(["page"])
+    avatarUrl = AVATAR
+    avatarBytes = SVG
+    expect(await icons().get("svg", "1.0.0")).toBe("")
+    down = true
+    requests = []
+    expect(await icons().get("new", "1.0.0")).toBe("")
+    expect(await icons().get("new", "1.0.0")).toBe("")
+    expect(requests).toEqual(["page"])
   })
 })

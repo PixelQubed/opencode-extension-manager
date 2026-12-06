@@ -53,12 +53,22 @@ export const styles = `
   display: flex; flex-direction: column; min-width: 0; border-radius: 10px; border: 0.5px solid ${border};
   background: var(--v2-background-bg-layer-01, transparent);
 }
-.oxm-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-width: 0; }
+.oxm-item { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0; }
 .oxm-item + .oxm-item { border-top: 0.5px solid ${border}; }
+/* The category identifier: a faint line along the top of the box, in the category's colour; it firms up on hover. */
+.oxm-item[data-tone]::before {
+  content: ""; position: absolute; top: 0; inset-inline: 16px; height: 2px; border-radius: 0 0 2px 2px; pointer-events: none;
+  background: color-mix(in srgb, var(--oxm-tone, ${muted}) 52%, transparent); transition: background-color 120ms ease;
+}
+.oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before { background: color-mix(in srgb, var(--oxm-tone, ${muted}) 85%, transparent); }
+.oxm-results[data-layout="list"] > .oxm-item:first-child { border-radius: 10px 10px 0 0; }
+.oxm-results[data-layout="list"] > .oxm-item:last-child { border-radius: 0 0 10px 10px; }
+.oxm-results[data-layout="list"] > .oxm-item:only-child { border-radius: 10px; }
+.oxm-results[data-layout="list"] > .oxm-item:hover { background: color-mix(in srgb, var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)) 55%, transparent); }
 .oxm-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .oxm-item-head { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
 .oxm-item-name {
-  font: inherit; font-size: 13px; font-weight: 530; color: var(--v2-text-text-base); background: none; border: 0; padding: 0;
+  font: inherit; font-size: 13.5px; font-weight: 550; color: var(--v2-text-text-base); background: none; border: 0; padding: 0;
   cursor: pointer; text-align: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .oxm-item-name:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -75,27 +85,26 @@ export const styles = `
 }
 .oxm-results[data-layout="grid"] .oxm-item {
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: start;
-  gap: 10px 12px; padding: 14px; border-radius: 10px; border: 0.5px solid ${border};
+  gap: 10px 12px; padding: 16px 16px 12px; border-radius: 10px; border: 0.5px solid ${border};
   background: var(--v2-background-bg-layer-01, transparent);
 }
 .oxm-results[data-layout="grid"] .oxm-item + .oxm-item { border-top: 0.5px solid ${border}; }
 .oxm-results[data-layout="grid"] .oxm-item:hover { border-color: var(--v2-border-border-base, ${border}); }
 .oxm-results[data-layout="grid"] .oxm-item-body { gap: 6px; }
 .oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.oxm-results[data-layout="grid"] .oxm-actions {
-  grid-column: 1 / -1; justify-content: flex-end; padding-top: 10px; border-top: 0.5px solid ${border};
-}
+.oxm-results[data-layout="grid"] .oxm-actions { grid-column: 1 / -1; justify-content: flex-end; }
 .oxm-results[data-layout="list"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* Plugin icons: a tinted tile with the package's own image or a category glyph */
+/* Plugin icons: a neutral tile holding the plugin's image or a glyph; the category colour is the box's top line, not the icon */
 .oxm-icon {
   flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
-  width: 28px; height: 28px; border-radius: 7px; color: var(--oxm-tone, ${muted});
-  background: color-mix(in srgb, var(--oxm-tone, ${muted}) 14%, transparent);
+  width: 32px; height: 32px; border-radius: 8px; color: ${muted};
+  background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14));
+  outline: 0.5px solid ${border}; outline-offset: -0.5px;
 }
-.oxm-icon[data-size="large"] { width: 40px; height: 40px; border-radius: 10px; }
+.oxm-icon[data-size="large"] { width: 44px; height: 44px; border-radius: 11px; }
 .oxm-icon img { width: 100%; height: 100%; object-fit: cover; }
-${AVATARS.map((name) => `.oxm-icon[data-tone="${name}"], .oxm-category[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
+${AVATARS.map((name) => `.oxm-item[data-tone="${name}"], .oxm-category[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
 
 /* Tags */
 .oxm-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }

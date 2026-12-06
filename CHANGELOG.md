@@ -3,7 +3,24 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.4.0 (unreleased)
+## 0.5.0 (unreleased)
+
+Builds on 0.4.0's filters. Adds real plugin icons and a cleaner look.
+
+### Added
+
+- **OpenDock icons.** A plugin without an icon of its own now shows the GitHub avatar OpenDock displays for it, read
+  from its OpenDock page and refreshed daily, so a changed avatar follows. A package's own declared icon still wins.
+  Requests go to opendock.net and GitHub's avatar host through the guarded fetch; the `icons` option turns them all off.
+- **Category line.** Each box has a faint line along its top edge in its category's colour, firmer on hover or focus.
+
+### Changed
+
+- The icon tile is neutral: the category colour no longer tints the icon, so images and glyphs read the same everywhere.
+- Quieter, roomier boxes: more padding, a soft hover wash on list rows, rounded first and last rows, no rule above
+  the card actions, slightly larger icons and names.
+
+## 0.4.0
 
 Builds on 0.3.0's infinite scroll.
 

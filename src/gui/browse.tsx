@@ -192,7 +192,7 @@ export function PluginIcon(props: { ctx: Context; model: Model; name: string; ve
     (key) => props.model.icon(key.name, key.version),
   )
   return (
-    <span class="oxm-icon" data-size={props.size ?? "small"} data-tone={CATEGORY_TONES[props.category ?? ""] ?? "gray"} aria-hidden="true">
+    <span class="oxm-icon" data-size={props.size ?? "small"} aria-hidden="true">
       <Show when={image()} fallback={<props.ctx.ui.Icon name={fallbackIcon(props.name, props.category)} size={props.size === "large" ? "large" : "normal"} />}>
         {(src) => <img src={src()} alt="" draggable={false} />}
       </Show>

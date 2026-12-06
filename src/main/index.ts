@@ -14,7 +14,7 @@ import type { MainContext } from "@opencode/plugin/gui/main"
 import { Schema } from "effect"
 import { Catalogue, type CacheRecord, type CacheStore } from "../core/catalogue"
 import { NPM_REGISTRY, NpmClient } from "../core/npm"
-import { OpenDockClient } from "../core/opendock"
+import { OpenDockClient, readAvatar } from "../core/opendock"
 import { type SourceConfig, addSource, pinGitSpec, removeSource, resolveCommit, updateSource, withBuiltins } from "../core/sources"
 import type { SearchInput, SourceEdited } from "../types"
 import { Manager as ManagerIpc } from "../contract"
@@ -82,7 +82,7 @@ export function main(ctx: MainContext): void {
   const npm = new NpmClient(publicFetch, settings.registry || NPM_REGISTRY)
   const catalogue = new Catalogue(new OpenDockClient(publicFetch), npm, fileStore(join(cacheDir(), "catalogue.json")), { fetch: publicFetch, localFetch: guardedFetch(true) })
   catalogue.setFreshHours(settings.catalogueHours)
-  const icons = new Icons({ dir: join(cacheDir(), "icons"), fetch: publicFetch, declared: (name, version) => npm.declaredIcon(name, version), enabled: () => settings.icons })
+  const icons = new Icons({ dir: join(cacheDir(), "icons"), fetch: publicFetch, declared: (name, version) => npm.declaredIcon(name, version), avatar: (name) => readAvatar(publicFetch, name), enabled: () => settings.icons })
   const ids = ctx.storage.store("ids", { schema: Schema.Record(Schema.String, Schema.String), initial: {} })
   const history = ctx.storage.store("optionsHistory", {
     schema: Schema.Record(Schema.String, Schema.Array(Schema.Struct({ at: Schema.Number, options: Schema.Json }))),

@@ -830,7 +830,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
     </>
   )
   return (
-    <article class="oxm-item" role="listitem">
+    <article class="oxm-item" role="listitem" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined}>
       <PluginIcon ctx={ctx} model={model} name={item().git ? "" : item().name} category={categoryOf(item())} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
         <div class="oxm-item-head">

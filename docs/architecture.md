@@ -84,10 +84,15 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     the host offers no supported way to add to that tab. Patching the host or its DOM was ruled out, so the owner
     chose a page of its own ("Plugin manager") that follows the Extensions page: pill tabs, a section heading with
     its actions on the right, bordered cards of rows, theme tokens only. The MCPs and Skills tabs are untouched.
-17. **Plugin icons only where the package declares one.** The main process reads `opencode.icon` (or `icon`) from
-    the exact version's manifest, fetches that file from jsDelivr's npm mirror through the guarded fetch, accepts
-    PNG, JPEG, GIF or WebP by its own bytes up to 256 KiB (never SVG), caches it by package and version, and hands
-    the window a `data:` URL. Everything else shows its category's glyph. Icons can be switched off.
+17. **Plugin icons from two places.** The main process first reads `opencode.icon` (or `icon`) from the exact
+    version's manifest and fetches that file from jsDelivr's npm mirror. Without one it reads the plugin's OpenDock
+    page (`/plugins/<slug>`, never the redirecting slashed address) and takes the GitHub avatar the page preloads
+    for the plugin's owner (`avatarOf`: GitHub's avatar host only, `/u/<id>` paths only, `u`, `v` and a 96 px size
+    kept, nothing else forwarded). The avatar is read again once a day, so a changed GitHub avatar follows; a failed
+    read keeps the cached image and is not repeated for an hour. Every request goes through the guarded fetch; an
+    image must be PNG, JPEG, GIF or WebP by its own bytes, up to 256 KiB (never SVG); the window receives a `data:`
+    URL. Plugins OpenDock does not list show their category's glyph. The category colour is not on the icon: each
+    box carries a faint line along its top edge in the category's colour. Icons can be switched off.
 18. **READMEs are parsed, not injected.** `src/core/markdown.ts` reads a README into plain values that
     `src/gui/markdown.tsx` renders as ordinary elements: headings, lists, tables, quotes and code (through the
     host's code block). Raw HTML is reduced to text, images become placeholders and are never loaded, and a link
