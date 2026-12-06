@@ -3,6 +3,19 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 0.9.0 (unreleased)
+
+### Added
+
+- **Export and import a plugin set.** **Export…** on the Installed tab shows the configured plugins as a small JSON
+  file (format `opencode-extension-manager/plugin-set`, version 1) to copy or save: plugin specs and whether each is
+  enabled, never options, settings or secrets. Local plugins and the manager itself are left out, and the dialog says
+  how many. **Import…** reads a file or pasted text, lists what would be installed and what is already configured,
+  and after one confirmation installs the missing plugins one at a time through the ordinary install paths, keeping a
+  plugin disabled when the set says so. Reading is strict: 256 KiB and 500 plugin limits, a format marker, and every
+  entry checked with the install path's own validators; a bad entry is listed and skipped, never run. Both buttons
+  are shown for the global scope only.
+
 ## 0.8.1 (unreleased)
 
 ### Fixed

@@ -13,6 +13,8 @@ In **Settings → Plugin manager**, **Installed** shows the configured version o
 **Discover** searches the selected catalogue. Both views share a list/grid preference. Open a plugin name for information,
 then **Plugin report** for compatibility, conflicts, maintenance and alternatives. Installed entries also have a report
 under **More actions**. Desktop remembers the view, filters, source and sort order in the current profile.
+**Export…** and **Import…** on the Installed tab save the configured plugins as a plugin set (specs and enabled state
+only, no settings or secrets) and install a set on another machine after you confirm.
 
 It brings together the best parts of
 [lay-wang/opencode-plugin-market](https://github.com/lay-wang/opencode-plugin-market) and

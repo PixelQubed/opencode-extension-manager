@@ -20,6 +20,7 @@ import { openIntelligence } from "./intelligence"
 import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
+import { openExport, openImport } from "./pluginset"
 import { openSelf } from "./self"
 import { agoCoarse, signalTags, type SignalId } from "./signals"
 import { Windowed } from "./windowed"
@@ -229,6 +230,14 @@ function Installed(props: { ctx: Context; model: Model; prefs: BrowsePrefs; loca
         <ui.Button size="small" variant="ghost" busy={model.checking()} onClick={() => void model.checkUpdates(true)}>
           {t("installed.checkUpdates")}
         </ui.Button>
+        <Show when={!model.scope()}>
+          <ui.Button size="small" variant="ghost" disabled={!model.state()} onClick={() => openExport(ctx, model)}>
+            {t("set.export.button")}
+          </ui.Button>
+          <ui.Button size="small" variant="ghost" onClick={() => openImport(ctx, model)}>
+            {t("set.import.button")}
+          </ui.Button>
+        </Show>
       </SectionHead>
       <div class="oxm-filters">
         <ui.TextInput type="search" label={t("browse.findInstalled")} placeholder={t("browse.findInstalled")} value={query()} onInput={setQuery} class="oxm-search" />

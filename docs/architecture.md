@@ -138,6 +138,11 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     (`Catalogue.signals`: npm deprecation and install scripts, OpenDock archived and newest publication date) are
     asked per drawn row, four at a time, from the caches the details dialog uses; unknown is never shown as a
     problem.
+25. **A plugin set is data, applied through the normal install paths.** `core/plugin-set.ts` builds and strictly reads
+    the exchange file (specs and enabled flags only; local plugins and the manager itself excluded) and plans an
+    import against the configured entries. `gui/pluginset.tsx` only drives existing, confirmed bridge methods
+    (`install`, `installGit`, `setEnabled`) one at a time; no new main-process method exists, so a set cannot do
+    anything an owner could not do by hand, and nothing from the file reaches a command unvalidated.
 
 ## IPC naming constraint
 

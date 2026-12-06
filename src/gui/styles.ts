@@ -235,6 +235,11 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-textarea:focus-visible { outline: ${focus}; outline-offset: 1px; }
 .oxm-textarea[aria-invalid="true"] { border-color: ${danger}; }
 .oxm-issues { margin: 0; padding-left: 18px; color: ${danger}; font-size: 12px; }
+.oxm-set-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 0.5px solid ${border}; border-radius: 8px; max-height: 240px; overflow: auto; }
+.oxm-set-plan li { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 6px 10px; font-size: 12.5px; min-width: 0; }
+.oxm-set-plan li + li { border-top: 0.5px solid ${border}; }
+.oxm-set-plan li > .oxm-mono { overflow-wrap: anywhere; min-width: 0; }
+.oxm-set-plan li[data-action="configured"] { opacity: 0.7; }
 .oxm-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
 .oxm-diff > div { min-width: 0; overflow: auto; max-height: 260px; }
 
