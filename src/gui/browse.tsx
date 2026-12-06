@@ -4,10 +4,11 @@
  * Visual language follows Settings › Extensions: pill tabs, a section heading with its actions on the right, and
  * one bordered card holding the rows. Colours come from the host's theme tokens only.
  */
-import { For, Show, createResource } from "solid-js"
+import { For, Show } from "solid-js"
 import { Store, type Context, type UiIconProps } from "@opencode/plugin/gui"
 import { Schema } from "effect"
 import type { CatalogueItem, Category } from "../types"
+import { createLookup } from "./lookup"
 import type { Model } from "./model"
 
 export const STATUS_FILTERS = ["all", "active", "disabled", "failed"] as const
@@ -212,7 +213,7 @@ export function fallbackIcon(name: string, category = ""): UiIconProps["name"] {
  * `data:` URL; this window never requests an image address itself.
  */
 export function PluginIcon(props: { ctx: Context; model: Model; name: string; version?: string; category?: string; size?: "small" | "large" }) {
-  const [image] = createResource(
+  const image = createLookup(
     () => (props.name && !props.name.includes(":") ? { name: props.name, version: props.version ?? "" } : undefined),
     (key) => props.model.icon(key.name, key.version),
   )

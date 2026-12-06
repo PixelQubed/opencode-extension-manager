@@ -8,7 +8,7 @@
  * The discover filters, the install confirmation and the one-at-a-time "update all" follow
  * lay-wang/opencode-plugin-market (MIT); see THIRD_PARTY_NOTICES.md.
  */
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
@@ -17,6 +17,7 @@ import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
 import { openIntelligence } from "./intelligence"
+import { createLookup } from "./lookup"
 import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
@@ -57,6 +58,10 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
   }
 
   const entries = () => model.state()?.entries ?? []
+  const [discoverSeen, setDiscoverSeen] = createSignal(section() === "discover")
+  createEffect(() => {
+    if (section() === "discover") setDiscoverSeen(true)
+  })
   /** Whether a catalogue item is configured: npm by name, Git by repository whatever its ref. */
   const isInstalled = (item: CatalogueItem) =>
     item.git
@@ -98,8 +103,14 @@ export function ExtensionsPage(props: { ctx: Context; model: Model; prefs: Brows
             ]}
           />
         </div>
-        <Show when={section() === "installed"} fallback={<Discover ctx={ctx} model={model} prefs={prefs} installed={isInstalled} />}>
+        {/* Both tabs stay in the page once opened, hidden when not shown: switching redraws nothing, and Discover keeps its loaded list. */}
+        <div class="oxm-pane" hidden={section() !== "installed"}>
           <Installed ctx={ctx} model={model} prefs={prefs} locale={locale()} />
+        </div>
+        <Show when={discoverSeen()}>
+          <div class="oxm-pane" hidden={section() !== "discover"}>
+            <Discover ctx={ctx} model={model} prefs={prefs} installed={isInstalled} />
+          </div>
         </Show>
       </div>
     </ui.SettingsLayout>
@@ -231,12 +242,13 @@ function Installed(props: { ctx: Context; model: Model; prefs: BrowsePrefs; loca
           {t("installed.checkUpdates")}
         </ui.Button>
         <Show when={!model.scope()}>
-          <ui.Button size="small" variant="ghost" disabled={!model.state()} onClick={() => openExport(ctx, model)}>
-            {t("set.export.button")}
-          </ui.Button>
-          <ui.Button size="small" variant="ghost" onClick={() => openImport(ctx, model)}>
-            {t("set.import.button")}
-          </ui.Button>
+          <ui.Menu
+            label={t("set.menu")}
+            items={[
+              { label: t("set.export.button"), icon: "download", disabled: !model.state(), onSelect: () => openExport(ctx, model) },
+              { label: t("set.import.button"), icon: "folder", onSelect: () => openImport(ctx, model) },
+            ]}
+          />
         </Show>
       </SectionHead>
       <div class="oxm-filters">
@@ -688,16 +700,38 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
   }
   const warn = () => Boolean(result()?.provenance.fallback || result()?.provenance.stale || result()?.provenance.error)
 
+  /** The search box says how many plugins it searches, while it is empty and the count is the catalogue's own. */
+  const searchHint = () => {
+    const current = result()
+    return current && !searching() && !error() && current.total > 0 && installedMode() === "all" ? ctx.plural("discover.searchIn", current.total) : t("discover.search")
+  }
+  /** One menu for the three filters that rarely change; the check marks the current choice, the count says how many differ from the defaults. */
+  const filterMenu = (): UiMenuEntry[] => {
+    const mark = (on: boolean) => (on ? ("check-small" as const) : undefined)
+    const choices = sourceOptions().length > 0 ? sourceOptions() : [{ value: "opendock", label: t("discover.source.opendock") }]
+    const entries: UiMenuEntry[] = []
+    if (choices.length > 1) {
+      entries.push({ type: "group", label: t("discover.source"), items: choices.map((choice) => ({ label: choice.label, icon: mark(source() === choice.value), onSelect: () => chooseSource(choice.value) })) })
+    }
+    entries.push({
+      type: "group",
+      label: t("discover.compat"),
+      items: (["v2", "desktop", "any"] as const).map((value) => ({ label: t(`discover.compat.${value}`), icon: mark(generation() === value), onSelect: () => prefs.update((p) => void (p.generation = value)) })),
+    })
+    entries.push({
+      type: "group",
+      label: t("discover.installedFilter"),
+      items: INSTALLED_FILTERS.map((value) => ({ label: t(`discover.installedFilter.${value}`), icon: mark(installedMode() === value), onSelect: () => prefs.update((p) => void (p.discoverInstalled = value)) })),
+    })
+    return entries
+  }
+  const filtersLabel = () => {
+    const changed = (generation() !== "v2" ? 1 : 0) + (installedMode() !== "all" ? 1 : 0) + (source() !== "opendock" ? 1 : 0)
+    return changed > 0 ? t("discover.filters.count", { count: changed }) : t("discover.filters")
+  }
+
   return (
     <section class="oxm-section" aria-label={t("search.entry")}>
-      <SectionHead title={t("discover.heading")} detail={provenance()}>
-        <ui.Button size="small" variant="ghost" icon="globe" onClick={() => openSources(ctx, model, sourcesChanged)}>
-          {t("sources.button")}
-        </ui.Button>
-        <ui.Tooltip value={t("discover.refresh")}>
-          <ui.IconButton icon="refresh" size="small" label={t("discover.refresh")} busy={searching()} disabled={!sources().some((s) => s.enabled)} onClick={() => void search(true)} />
-        </ui.Tooltip>
-      </SectionHead>
       {/* Tells screen readers how many results are listed, each time the list grows or a filter changes it. */}
       <div class="oxm-sr" role="status" aria-live="polite">
         <Show when={result() && !searching() && !error()}>{t("discover.announce", { shown: visible().length })}</Show>
@@ -705,33 +739,16 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
       <Show when={warn() && !searching()}>
         <div class="oxm-banner" data-tone="warn">{provenance()}</div>
       </Show>
-      <div class="oxm-filters">
-        <ui.TextInput type="search" value={query()} onInput={setQuery} onSubmit={(value) => setDebounced(value)} label={t("discover.search")} placeholder={t("discover.search")} class="oxm-search" />
-        <div class="oxm-filter-group">
-          <ui.Select
-            label={t("discover.source")}
-            value={source()}
-            options={sourceOptions().length > 0 ? sourceOptions() : [{ value: "opendock", label: t("discover.source.opendock") }]}
-            onChange={chooseSource}
-          />
-          <ui.Select
-            label={t("discover.compat")}
-            value={generation()}
-            options={[
-              { value: "v2", label: t("discover.compat.v2") },
-              { value: "desktop", label: t("discover.compat.desktop") },
-              { value: "any", label: t("discover.compat.any") },
-            ]}
-            onChange={(value) => prefs.update((p) => void (p.generation = value))}
-          />
-          <ui.Select
-            label={t("discover.installedFilter")}
-            value={installedMode()}
-            options={INSTALLED_FILTERS.map((value) => ({ value, label: t(`discover.installedFilter.${value}`) }))}
-            onChange={(value) => prefs.update((p) => void (p.discoverInstalled = value))}
-          />
-          <ui.Select label={t("discover.sort")} value={sort()} options={sorts()} onChange={(value) => prefs.update((p) => void (p.sort = value))} placement="bottom-end" />
-        </div>
+      <div class="oxm-toolbar">
+        <ui.TextInput type="search" value={query()} onInput={setQuery} onSubmit={(value) => setDebounced(value)} label={t("discover.search")} placeholder={searchHint()} class="oxm-search" />
+        <ui.Menu label={filtersLabel()} trigger="button" icon="sliders" placement="bottom-end" items={filterMenu()} />
+        <ui.Select label={t("discover.sort")} value={sort()} options={sorts()} onChange={(value) => prefs.update((p) => void (p.sort = value))} placement="bottom-end" />
+        <ui.Tooltip value={t("sources.button")}>
+          <ui.IconButton icon="globe" size="small" label={t("sources.button")} onClick={() => openSources(ctx, model, sourcesChanged)} />
+        </ui.Tooltip>
+        <ui.Tooltip value={[t("discover.refresh"), provenance()].filter(Boolean).join(" · ")}>
+          <ui.IconButton icon="refresh" size="small" label={t("discover.refresh")} busy={searching()} disabled={!sources().some((s) => s.enabled)} onClick={() => void search(true)} />
+        </ui.Tooltip>
       </div>
       <Show when={!npmLike() && (category() || (result()?.categories.length ?? 0) > 0)}>
         <CategoryStrip
@@ -819,7 +836,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
       : openDetail(ctx, model, item().name, model.state()?.entries.find((entry) => entry.kind === "npm" && entry.name.toLowerCase() === item().name.toLowerCase()), item())
   const gen = () => generationTag(t, item())
   // Deprecation, install scripts, archived and upkeep: asked per row, and only once the row is drawn (the list is windowed).
-  const [signals] = createResource(
+  const signals = createLookup(
     () => (item().git ? undefined : item().name),
     (name) => model.signals(name),
   )

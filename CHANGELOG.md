@@ -3,6 +3,28 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.1 (unreleased)
+
+### Fixed
+
+- **Black flash when opening the manager or switching tabs, and a list that snapped back to the top while scrolling.**
+  Row icons and signals were read with `createResource`, and the host wraps plugin pages in a Suspense boundary: each
+  pending read put the whole page back to its fallback, hiding the list and losing the scroll position. Reproduced in
+  a harness (1,500 windowed rows under a Suspense boundary: the scroll position stayed at 0 and the content collapsed
+  to the fallback), and gone with the fix (`createLookup`, a plain signal). A test now forbids `createResource` in the
+  window. Both tabs also stay mounted once opened, so switching redraws nothing and Discover keeps its loaded list.
+
+### Changed
+
+- **Smaller cards.** The grid card is about half the height: a 36 px icon, the View button beside the name instead of a
+  row of its own, two-line descriptions and a tighter meta line.
+- **One Discover toolbar.** The heading row is gone. Search (which now says how many plugins it searches), a Filters
+  menu (source, compatibility, installed filter, with a check on the current choice and a count of changed filters),
+  Sort, Sources and Refresh share one row; where the source was fetched from is in the Refresh tooltip, and
+  warnings still show as a banner. Export and Import sit in a menu on the Installed tab.
+- **Category colour as an inset glow.** The coloured top line is replaced by a soft inset shadow in the category's
+  colour, strongest along the top edge, that glows slightly when the card is hovered or focused.
+
 ## 1.0.0 (unreleased)
 
 The 0.3.0–0.9.0 work below, built one version at a time, is the 1.0.0 feature set; this version adds no code beyond

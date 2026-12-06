@@ -29,6 +29,11 @@ export const styles = `
 .oxm-section-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
 .oxm-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .oxm-search { flex: 1 1 200px; min-width: 160px; max-width: 340px; }
+.oxm-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.oxm-pane[hidden] { display: none; }
+/* Discover's one toolbar row: the search box takes what the buttons leave */
+.oxm-toolbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.oxm-toolbar .oxm-search { flex: 1 1 140px; min-width: 120px; max-width: none; }
 .oxm-filter-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
 
 /* Pill tabs and segmented choices, as the native MCPs / Plugins / Skills tabs */
@@ -55,12 +60,16 @@ export const styles = `
 }
 .oxm-item { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0; }
 .oxm-item + .oxm-item { border-top: 0.5px solid ${border}; }
-/* The category identifier: a faint line along the top of the box, in the category's colour; it firms up on hover. */
+/* The category identifier: a soft inset shadow in the category's colour, strongest along the top edge; it glows when the box is hovered. */
 .oxm-item[data-tone]::before {
-  content: ""; position: absolute; top: 0; inset-inline: 16px; height: 2px; border-radius: 0 0 2px 2px; pointer-events: none;
-  background: color-mix(in srgb, var(--oxm-tone, ${muted}) 52%, transparent); transition: background-color 120ms ease;
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 16%, transparent), inset 0 14px 18px -16px color-mix(in srgb, var(--oxm-tone, ${muted}) 38%, transparent);
+  transition: box-shadow 160ms ease;
 }
-.oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before { background: color-mix(in srgb, var(--oxm-tone, ${muted}) 85%, transparent); }
+.oxm-item[data-tone]:hover::before, .oxm-item[data-tone]:focus-within::before {
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 34%, transparent), inset 0 16px 22px -14px color-mix(in srgb, var(--oxm-tone, ${muted}) 62%, transparent), inset 0 0 18px -10px color-mix(in srgb, var(--oxm-tone, ${muted}) 30%, transparent);
+}
+@media (prefers-reduced-motion: reduce) { .oxm-item[data-tone]::before { transition: none; } }
 /* Discover draws its rows in windowed chunks (see windowed.tsx); the rows of one chunk continue the list's rules into the next. */
 .oxm-chunk { min-width: 0; }
 .oxm-chunk + .oxm-chunk > .oxm-item:first-child { border-top: 0.5px solid ${border}; }
@@ -88,15 +97,17 @@ export const styles = `
 .oxm-results[data-layout="grid"] { border: 0; background: none; border-radius: 0; }
 .oxm-results[data-layout="grid"] > .oxm-chunk { grid-column: 1 / -1; }
 .oxm-results[data-layout="grid"] .oxm-item {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: start;
-  gap: 10px 12px; padding: 16px 16px 12px; border-radius: 10px; border: 0.5px solid ${border};
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start;
+  gap: 8px 10px; padding: 11px 12px; border-radius: 10px; border: 0.5px solid ${border};
   background: var(--v2-background-bg-layer-01, transparent);
 }
 .oxm-results[data-layout="grid"] .oxm-item + .oxm-item, .oxm-results[data-layout="grid"] .oxm-chunk + .oxm-chunk > .oxm-item:first-child { border-top: 0.5px solid ${border}; }
 .oxm-results[data-layout="grid"] .oxm-item:hover { border-color: var(--v2-border-border-base, ${border}); }
-.oxm-results[data-layout="grid"] .oxm-item-body { gap: 6px; }
-.oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.oxm-results[data-layout="grid"] .oxm-actions { grid-column: 1 / -1; justify-content: flex-end; }
+.oxm-results[data-layout="grid"] .oxm-item-body { gap: 4px; }
+.oxm-results[data-layout="grid"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.oxm-results[data-layout="grid"] .oxm-actions { align-self: start; }
+.oxm-results[data-layout="grid"] .oxm-tags { gap: 3px; }
+.oxm-results[data-layout="grid"] .oxm-meta-line { gap: 1px 8px; font-size: 11px; }
 .oxm-results[data-layout="list"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Plugin icons: a neutral tile holding the plugin's image or a glyph; the category colour is the box's top line, not the icon */
@@ -106,7 +117,7 @@ export const styles = `
   background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14));
   outline: 0.5px solid ${border}; outline-offset: -0.5px;
 }
-.oxm-icon[data-size="large"] { width: 44px; height: 44px; border-radius: 11px; }
+.oxm-icon[data-size="large"] { width: 36px; height: 36px; border-radius: 9px; }
 .oxm-icon img { width: 100%; height: 100%; object-fit: cover; }
 ${AVATARS.map((name) => `.oxm-item[data-tone="${name}"], .oxm-category[data-tone="${name}"], .oxm-chip[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
 
@@ -316,6 +327,8 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 @media (max-width: 720px) {
   .oxm-filter-group { margin-inline-start: 0; }
   .oxm-search { max-width: none; flex-basis: 100%; }
+  .oxm-toolbar { flex-wrap: wrap; }
+  .oxm-toolbar .oxm-search { flex-basis: 100%; }
   .oxm-item { flex-wrap: wrap; }
   .oxm-results[data-layout="list"] .oxm-actions { width: 100%; justify-content: flex-end; }
   .oxm-diff { grid-template-columns: 1fr; }
