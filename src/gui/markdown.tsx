@@ -137,8 +137,8 @@ function InlineView(props: { ctx: Context; node: Inline; base: string }): JSX.El
 }
 
 /**
- * A README image. It is loaded only from an address safeImage allows, without cookies or a referrer, and a few at a
- * time as they scroll into view; when it cannot be loaded (blocked, missing, not an image) the placeholder with its
+ * A README image. It is loaded only from an address safeImage allows, without a referrer, and lazily as it scrolls into
+ * view (the host may still send the image host's own cookies, which a plain image request cannot avoid); when it cannot be loaded (blocked, missing, not an image) the placeholder with its
  * alternative text stays, so nothing is lost.
  */
 function ReadmeImage(props: { ctx: Context; alt: string; src: string; base: string }) {

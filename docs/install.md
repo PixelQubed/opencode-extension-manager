@@ -12,11 +12,11 @@ after any change to that entry. The background server reloads plugins by itself;
 ### A. From npm
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.2
+opencode plugin add @pixelqubed/opencode-extension-manager@1.1.0
 ```
 
-The CLI installs the package and writes the pinned entry. Always name the exact version: a release candidate is a
-pre-release, and `latest` does not select it.
+The CLI installs the package and writes the pinned entry. Naming the exact version keeps the entry pinned, so the
+manager only changes when you change it (or when you switch on "Update when idle" for it).
 
 ### B. From a release tarball (standalone, no npm registry access needed for the manager itself)
 
@@ -25,28 +25,28 @@ Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.s
 1. Check the hash. The two values must match:
 
    ```powershell
-   (Get-FileHash .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash .\pixelqubed-opencode-extension-manager-1.1.0.tgz -Algorithm SHA256).Hash.ToLower()
    ```
 
    ```powershell
-   Get-Content .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz.sha256
+   Get-Content .\pixelqubed-opencode-extension-manager-1.1.0.tgz.sha256
    ```
 
 2. Install it into a folder of its own. With the source checked out, one command does this and never overwrites an
    existing folder:
 
    ```powershell
-   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz
+   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-1.1.0.tgz
    ```
 
    Without the source, do the same by hand: create a folder such as
-   `%LOCALAPPDATA%\opencode-extension-manager\0.2.0-rc.1`, copy the tarball into it, add a `package.json` containing
-   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-0.2.0-rc.2.tgz" } }`,
+   `%LOCALAPPDATA%\opencode-extension-manager\1.1.0`, copy the tarball into it, add a `package.json` containing
+   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-1.1.0.tgz" } }`,
    and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This brings the peers
    (`@opencode/plugin`, `effect`) beside the plugin, as OpenCode's own installs do. No install scripts run.
 
 3. Add the folder's plugin directory to `plugins`, as a `file:` URL, for example
-   `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/0.2.0-rc.1/node_modules/@pixelqubed/opencode-extension-manager"`.
+   `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/1.1.0/node_modules/@pixelqubed/opencode-extension-manager"`.
    The script prints this URL. Restart Desktop.
 
 ### C. From a checkout
@@ -66,14 +66,18 @@ server lists the id `extension-manager` as active.
 - **Standalone.** Install the new tarball into a new folder (step B), replace the one `plugins` line with the new
   URL, and restart Desktop. Keep the old folder until you are satisfied: it is the rollback.
 - **From 0.1.0.** Version 0.1.0 was unscoped (`opencode-extension-manager`, never published to npm). Replace its
-  `plugins` line with the 0.2.0-rc.1 entry. Settings kept by Desktop (view, filters, sources, history and the
+  `plugins` line with the 1.1.0 entry. Settings kept by Desktop (view, filters, sources, history and the
   "Update when idle" switches) carry over, because the runtime id is unchanged.
+- **From 0.2.0-rc.1 or 0.2.0-rc.2.** Replace the version in the entry. The page's layout default is now the grid, but a
+  layout you chose earlier is kept.
+- **The manager can update itself.** Its own card offers the update like any other. An exact pin is changed to the new
+  exact version in the config; restart Desktop afterwards to load it.
 
 ## Roll back
 
 Put the previous `plugins` line back (the previous version, or the previous folder's URL) and restart Desktop.
 Desktop settings written by a newer version are read by the older one; anything it does not know falls back to
-its default. Rollback from 0.2.0-rc.1 to 0.1.0 was qualified; see [qualification](qualification.md).
+its default. Rollback between 0.1.0 and 0.2.0-rc.1 was qualified, and so was updating the manager from 0.2.0-rc.1 to 0.2.0-rc.2 from its own card; see [qualification](qualification.md).
 
 ## Remove
 

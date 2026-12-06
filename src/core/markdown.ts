@@ -556,10 +556,28 @@ export function safeLink(href: string, base = ""): string {
 }
 
 /**
- * Where a README image may be loaded from: an `https:` address, or a path inside the package's repository page, which is
- * read from the repository's raw files. A GitHub "blob" address is turned into its raw file. Anything else (`http:`,
- * `data:`, `file:`, a path with no known repository, a path that climbs out of it) gives "" and the image stays a
- * placeholder.
+ * Whether an image may be requested from this address: `https:`, no credentials, no port, and a public-looking name. The
+ * window asks for README images itself, so the main process's address guard does not stand in front of them; refusing
+ * IP addresses, `localhost`, single-label and local-network names keeps a README from making the window call a
+ * service on the owner's machine or network. A redirect or a name that resolves privately is not caught here.
+ */
+export function publicImageUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false
+    const host = url.hostname.toLowerCase().replace(/\.$/, "")
+    if (!host.includes(".") || host.startsWith("[") || /^[0-9.]+$/.test(host) || /^0x/i.test(host)) return false
+    return !/\.(localhost|local|internal|intranet|lan|home|corp|test|invalid|example)$/.test(host)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where a README image may be loaded from: a public `https:` address (see publicImageUrl), or a path inside the package's
+ * repository page, which is read from the repository's raw files. A GitHub "blob" address is turned into its raw file.
+ * Anything else (`http:`, `data:`, `file:`, a private or numeric host, a path with no known repository, a path that climbs
+ * out of it) gives "" and the image stays a placeholder.
  */
 export function safeImage(src: string, base = ""): string {
   const trimmed = src.trim()
@@ -569,7 +587,8 @@ export function safeImage(src: string, base = ""): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("//")) {
     if (!/^https:\/\/[^\s/]/i.test(trimmed)) return ""
     const blob = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:blob|raw)\/(.+)$/i.exec(trimmed)
-    return blob ? `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]!.replace(/\?raw=true$/i, "")}` : trimmed
+    const address = blob ? `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]!.replace(/\?raw=true$/i, "")}` : trimmed
+    return publicImageUrl(address) ? address : ""
   }
   const root = github ? `https://raw.githubusercontent.com/${github[1]}/${github[2]}/HEAD/` : gitlab ? `https://gitlab.com/${gitlab[1]}/${gitlab[2]}/-/raw/HEAD/` : ""
   if (!root) return ""

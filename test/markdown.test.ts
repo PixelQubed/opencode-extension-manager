@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type Block, type Inline, inline, parseMarkdown, plain, safeImage, safeLink } from "../src/core/markdown"
+import { type Block, type Inline, inline, parseMarkdown, plain, publicImageUrl, safeImage, safeLink } from "../src/core/markdown"
 
 const types = (blocks: readonly Block[]) => blocks.map((block) => block.type)
 const text = (nodes: readonly Inline[]) => plain(nodes)
@@ -128,6 +128,26 @@ describe("safeImage", () => {
     expect(safeImage("file:///c:/a.png")).toBe("")
     expect(safeImage("//example.com/a.png")).toBe("")
     expect(safeImage("")).toBe("")
+  })
+
+  test("an address on the owner's machine or network is refused", () => {
+    for (const bad of [
+      "https://localhost/a.png",
+      "https://127.0.0.1/a.png",
+      "https://192.168.1.5/a.png",
+      "https://2130706433/a.png",
+      "https://0x7f.0.0.1/a.png",
+      "https://[::1]/a.png",
+      "https://intranet/a.png",
+      "https://printer.local/a.png",
+      "https://nas.lan/a.png",
+      "https://img.example.com:8443/a.png",
+      "https://user:secret@img.example.com/a.png",
+    ]) {
+      expect(safeImage(bad)).toBe("")
+    }
+    expect(publicImageUrl("https://img.shields.io/a.svg")).toBe(true)
+    expect(publicImageUrl("https://raw.githubusercontent.com/o/r/HEAD/a.png")).toBe(true)
   })
 
   test("a GitHub blob address is read from the raw file", () => {

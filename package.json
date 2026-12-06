@@ -49,6 +49,14 @@
     "@opencode/plugin": "^2.4.4",
     "effect": "^4.1.0"
   },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "effect": {
+      "optional": true
+    }
+  },
   "dependencies": {
     "jsonc-parser": "3.3.1"
   },
