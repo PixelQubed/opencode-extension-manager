@@ -3,6 +3,8 @@
  * actions on the right, and bordered cards of rows. Colours, fonts and radii come from the app's theme tokens only,
  * so the page follows the user's theme, light or dark; every class is prefixed `oxm-`.
  */
+import { CARD_PROPERTY, GRID_GAP, GRID_MIN } from "./chunks"
+
 const border = "var(--v2-border-border-muted, rgba(127, 127, 127, 0.2))"
 /** A rule that is soft at both ends and a little stronger in the middle; the one divider style of the cards and the dialog */
 const rule = "linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 26%, transparent) 50%, transparent 100%)"
@@ -108,7 +110,7 @@ export const styles = `
 .oxm-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .oxm-results[data-layout="grid"], .oxm-chunk[data-layout="grid"] {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, min(var(${CARD_PROPERTY}, ${GRID_MIN}px), max(${GRID_MIN}px, calc((100% - ${GRID_GAP}px) / 2)))), 1fr)); gap: ${GRID_GAP}px;
 }
 .oxm-results[data-layout="grid"] { border: 0; background: none; border-radius: 0; }
 .oxm-results[data-layout="grid"] > .oxm-chunk { grid-column: 1 / -1; }
