@@ -5,7 +5,7 @@ because the OpenCode Desktop GUI plugin API is experimental.
 
 ## 1.1.0 (unreleased)
 
-The 1.0.x work, brought together. It is not published; the only published build is `0.2.0-rc.1`.
+The 1.0.x work, brought together, and the first stable release of the manager.
 
 ### Changed
 

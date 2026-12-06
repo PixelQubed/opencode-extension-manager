@@ -79,21 +79,17 @@ Open **Settings → Plugin manager**.
 ## Install
 
 The manager is a V2 plugin with a server part (`src/server.ts`, which only claims the `extension-manager` id) and a
-prebuilt Desktop GUI (`dist/gui-experimental.cjs`). The package is
-`@pixelqubed/opencode-extension-manager`. **Version 1.1.0 is in this repository but has not been published**; the only
-published build is the pre-release `0.2.0-rc.1`, which `latest` never installs. Step-by-step instructions for every
-route, upgrades, rollback and removal are in the [installation guide](docs/install.md), which still names the
-`0.2.0-rc.2` candidate.
+prebuilt Desktop GUI (`dist/gui-experimental.cjs`). It is published as `@pixelqubed/opencode-extension-manager`.
+Step-by-step instructions for every route, upgrades, rollback and removal are in the
+[installation guide](docs/install.md).
 
-### From a checkout (current)
+### From npm
 
-Add the repository folder to `plugins` in the global `opencode.json` and restart Desktop:
-
-```json
-{ "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
+```powershell
+opencode plugin add @pixelqubed/opencode-extension-manager@1.1.0
 ```
 
-The bundle is tracked in Git, so no build is needed.
+Restart OpenCode Desktop afterwards. The manager adds itself to the global config pinned to that exact version.
 
 ### From a release tarball
 
@@ -107,13 +103,15 @@ node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-<version>
 The script prints a `file:///…` URL. Add it to `plugins` and restart Desktop. Each build gets its own folder, so an
 earlier one stays available for rollback.
 
-### From npm (pre-release)
+### From a checkout
 
-```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@0.2.0-rc.1
+Add the repository folder to `plugins` in the global `opencode.json` and restart Desktop:
+
+```json
+{ "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
 ```
 
-Restart OpenCode Desktop afterwards. The manager adds itself to the global config pinned to that exact version.
+The bundle is tracked in Git, so no build is needed.
 
 ## Options
 
