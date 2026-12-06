@@ -3,7 +3,25 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.5.0 (unreleased)
+## 0.6.0 (unreleased)
+
+Builds on 0.5.0's icons: a long Discover list stays light.
+
+### Added
+
+- **Windowed Discover list.** Rows are drawn in chunks of 12; chunks far from the viewport are replaced by an empty
+  box of the same height, so a list of thousands keeps a few dozen rows on the page and the scrollbar keeps its length.
+  Icons are requested only for rows about to be seen. Checked with 3,000 rows in list and grid layouts, with a
+  filter on, and while scrolling to both ends: 36–72 rows in the page, scroll length within 0.4%.
+  Browser find and assistive technology reach only the rows drawn.
+
+### Fixed
+
+- Icon lookups run at most four at a time, so a fast scroll cannot flood OpenDock or GitHub.
+- Concurrent icon lookups could overwrite each other's cache index and lose an icon; index writes are now serial,
+  and a failed write no longer discards an image that was fetched and checked.
+
+## 0.5.0
 
 Builds on 0.4.0's filters. Adds real plugin icons and a cleaner look.
 

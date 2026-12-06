@@ -232,3 +232,29 @@ describe("icon cache with OpenDock avatars", () => {
     expect(requests).toEqual(["page"])
   })
 })
+
+describe("icon lookups in a crowd", () => {
+  test("at most four run at once, and every one is answered", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "oxm-crowd-"))
+    let running = 0
+    let peak = 0
+    const icons = new Icons({
+      dir,
+      fetch: (async () => new Response(PNG as unknown as BodyInit)) as never,
+      declared: async () => ({ version: "1.0.0", path: "" }),
+      avatar: async () => {
+        running++
+        peak = Math.max(peak, running)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        running--
+        return "https://avatars.githubusercontent.com/u/1?v=4&s=96"
+      },
+      enabled: () => true,
+    })
+    const answers = await Promise.all(Array.from({ length: 20 }, (_, index) => icons.get(`pkg-${index}`, "1.0.0")))
+    expect(answers.every((answer) => answer.startsWith("data:image/png"))).toBe(true)
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(4)
+    await rm(dir, { recursive: true, force: true })
+  })
+})

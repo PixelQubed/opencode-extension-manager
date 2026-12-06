@@ -23,6 +23,8 @@ const MISS_MS = 24 * 60 * 60 * 1000
 const CDN = "https://cdn.jsdelivr.net/npm"
 const AVATAR_MS = 24 * 60 * 60 * 1000
 const RETRY_MS = 60 * 60 * 1000
+/** Icon lookups running at once: a fast scroll asks for many, and OpenDock and GitHub are not ours to flood. */
+const CONCURRENT = 4
 
 export type IconType = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
@@ -63,6 +65,8 @@ export interface IconDeps {
 export class Icons {
   private index: Record<string, Index[string]> | undefined
   private readonly inflight = new Map<string, Promise<string>>()
+  private active = 0
+  private readonly waiting: (() => void)[] = []
 
   constructor(private readonly deps: IconDeps) {}
 
@@ -81,7 +85,16 @@ export class Icons {
     return this.index
   }
 
-  private async save(): Promise<void> {
+  /** Index writes run one after another: they share one temporary file, so two at once would trample each other. */
+  private saving: Promise<void> = Promise.resolve()
+
+  private save(): Promise<void> {
+    const next = this.saving.then(() => this.write())
+    this.saving = next.catch(() => undefined)
+    return next
+  }
+
+  private async write(): Promise<void> {
     await mkdir(this.deps.dir, { recursive: true })
     const tmp = join(this.deps.dir, `index.${process.pid}.tmp`)
     await writeFile(tmp, JSON.stringify(this.index ?? {}))
@@ -94,9 +107,21 @@ export class Icons {
     const key = `${name}@${version}`
     const pending = this.inflight.get(key)
     if (pending) return pending
-    const run = this.resolve(name, version).finally(() => this.inflight.delete(key))
+    const run = this.slot(() => this.resolve(name, version)).finally(() => this.inflight.delete(key))
     this.inflight.set(key, run)
     return run
+  }
+
+  /** Runs `job` once fewer than CONCURRENT lookups are running; the rest wait their turn in order. */
+  private async slot<T>(job: () => Promise<T>): Promise<T> {
+    if (this.active >= CONCURRENT) await new Promise<void>((resolve) => this.waiting.push(resolve))
+    this.active++
+    try {
+      return await job()
+    } finally {
+      this.active--
+      this.waiting.shift()?.()
+    }
   }
 
   /** The package's own icon, else OpenDock's avatar for it, else "". */
@@ -115,7 +140,8 @@ export class Icons {
       const url = await this.deps.avatar!(name)
       const found = url ? await this.download(url) : undefined
       table[key] = found ? { file: found.file, type: found.type, at: this.now() } : { file: "", type: "", at: this.now() }
-      await this.save()
+      // The index is a cache: a failed write must not throw away an image that was fetched and checked.
+      await this.save().catch(() => undefined)
       return found ? toDataUrl(found.bytes, found.type) : ""
     } catch {
       // OpenDock or GitHub did not answer: keep showing what is cached and ask again in an hour.

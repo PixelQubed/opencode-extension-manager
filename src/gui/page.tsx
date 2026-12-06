@@ -21,6 +21,7 @@ import type { Model } from "./model"
 import { openOptions } from "./options"
 import { openPolicy } from "./policy"
 import { openSelf } from "./self"
+import { Windowed } from "./windowed"
 import { listedBy, onlyAdded, openGitInstall, openSources } from "./sources"
 import { INSTALLED_FILTERS, filterCatalogue, filterInstalled, preferredSource } from "./filters"
 
@@ -767,7 +768,9 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
               }
             >
               <Results layout={prefs.value.layout}>
-                <For each={visible()}>{(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}</For>
+                <Windowed items={visible()} layout={prefs.value.layout}>
+                  {(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}
+                </Windowed>
               </Results>
               <Show when={result()!.hasMore}>
                 <MoreRow />
