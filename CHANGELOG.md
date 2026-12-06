@@ -3,7 +3,9 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## Unreleased
+## 1.1.1
+
+Wide-mode compatibility, on top of 1.1.0.
 
 ### Fixed
 
