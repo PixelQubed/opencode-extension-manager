@@ -4,6 +4,8 @@
  * so the page follows the user's theme, light or dark; every class is prefixed `oxm-`.
  */
 const border = "var(--v2-border-border-muted, rgba(127, 127, 127, 0.2))"
+/** A rule that is soft at both ends and a little stronger in the middle; the one divider style of the cards and the dialog */
+const rule = "linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 26%, transparent) 50%, transparent 100%)"
 const muted = "var(--v2-text-text-muted, #8f8f8f)"
 // Warning text mixes in the body text colour so it keeps AA contrast on both light and dark backgrounds.
 const warn = "color-mix(in srgb, var(--v2-state-fg-warning) 55%, var(--v2-text-text-base))"
@@ -125,7 +127,7 @@ export const styles = `
 .oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags { position: relative; margin-top: 8px; padding-top: 10px; }
 .oxm-results[data-layout="grid"] .oxm-desc + .oxm-tags::before {
   content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 38%, transparent) 50%, transparent 100%);
+  background: ${rule};
 }
 /* "Updated …" always has a row to itself, under the category and figures */
 .oxm-updated { font-size: 11px; line-height: 14px; min-height: 14px; color: ${muted}; min-width: 0; font-variant-numeric: tabular-nums; }
@@ -328,11 +330,11 @@ ${AVATARS.map((name) => `[data-slot="dialog-container"]:has(.oxm-detail[data-ton
 .oxm-detail-card .oxm-desc + .oxm-tags { position: relative; margin-top: 8px; padding-top: 10px; }
 .oxm-detail-card .oxm-desc + .oxm-tags::before {
   content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 38%, transparent) 50%, transparent 100%);
+  background: ${rule};
 }
 .oxm-detail-card .oxm-meta-line { font-size: 12px; }
 .oxm-detail-card .oxm-updated { font-size: 11.5px; }
-.oxm-detail-head { border-top: 0.5px solid ${border}; padding-top: 12px; }
+.oxm-detail-head { background: ${rule} top / 100% 1px no-repeat; padding-top: 12px; }
 .oxm-detail-head { display: flex; flex-direction: column; gap: 8px; }
 .oxm-detail-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 /* README images: shown once loaded, never wider than the text */
@@ -341,7 +343,7 @@ ${AVATARS.map((name) => `[data-slot="dialog-container"]:has(.oxm-detail[data-ton
 .oxm-verdict { font-size: 12px; color: ${success}; }
 .oxm-verdict[data-verdict="range"], .oxm-verdict[data-verdict="unknown"] { color: ${warn}; }
 .oxm-verdict[data-verdict="incompatible"] { color: ${danger}; }
-.oxm-readme { border-top: 0.5px solid ${border}; padding-top: 12px; overflow-wrap: anywhere; min-width: 0; }
+.oxm-readme { background: ${rule} top / 100% 1px no-repeat; padding-top: 12px; overflow-wrap: anywhere; min-width: 0; }
 
 /* README Markdown, rendered as inert elements */
 .oxm-md { font-size: 13px; line-height: 1.55; color: var(--v2-text-text-base); min-width: 0; }
@@ -349,14 +351,14 @@ ${AVATARS.map((name) => `[data-slot="dialog-container"]:has(.oxm-detail[data-ton
 .oxm-md h1, .oxm-md h2, .oxm-md h3, .oxm-md h4, .oxm-md h5, .oxm-md h6 { margin: 18px 0 6px; line-height: 1.3; font-weight: 600; }
 .oxm-md h1 { font-size: 18px; } .oxm-md h2 { font-size: 16px; } .oxm-md h3 { font-size: 14px; }
 .oxm-md h4, .oxm-md h5, .oxm-md h6 { font-size: 13px; }
-.oxm-md h1, .oxm-md h2 { padding-bottom: 4px; border-bottom: 0.5px solid ${border}; }
+.oxm-md h1, .oxm-md h2 { padding-bottom: 5px; background: ${rule} bottom / 100% 1px no-repeat; }
 .oxm-md p, .oxm-md ul, .oxm-md ol, .oxm-md blockquote, .oxm-md pre, .oxm-md .oxm-md-table { margin: 0 0 10px; }
 .oxm-md ul, .oxm-md ol { padding-inline-start: 22px; }
 .oxm-md ul { list-style: disc; } .oxm-md ol { list-style: decimal; } .oxm-md ul ul { list-style: circle; }
 .oxm-md li > ul, .oxm-md li > ol { margin: 2px 0 0; }
 .oxm-md li + li { margin-top: 2px; }
 .oxm-md blockquote { padding: 2px 12px; border-inline-start: 3px solid ${border}; color: ${muted}; }
-.oxm-md hr { border: 0; border-top: 0.5px solid ${border}; margin: 14px 0; }
+.oxm-md hr { border: 0; height: 1px; background: ${rule}; margin: 14px 0; }
 .oxm-md code { font-family: var(--v2-font-family-code, ui-monospace, monospace); font-size: 12px; padding: 1px 4px; border-radius: 4px; background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)); }
 .oxm-md pre { padding: 10px 12px; border-radius: 8px; overflow: auto; background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.12)); }
 .oxm-md pre code { padding: 0; background: none; font-size: 12px; white-space: pre; }

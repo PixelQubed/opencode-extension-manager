@@ -3,6 +3,16 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.10 (unreleased)
+
+### Changed
+
+- **The text box that grows into the dialog has no solid fill**: it starts as an outline only and dissolves into the
+  dialog's own surface. The icon's small box keeps its tint.
+- **One divider style in the dialog.** The rules above the version row and the README, and the README's headings and
+  horizontal rules, use the same soft-at-the-ends gradient rule as the card. That rule is a little fainter in the middle
+  everywhere it appears.
+
 ## 1.0.9 (unreleased)
 
 ### Changed

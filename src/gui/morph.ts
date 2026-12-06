@@ -285,8 +285,8 @@ function grow(surface: HTMLElement, dialog: HTMLElement, root: HTMLElement, orig
       // The box's own fill and edge, which dissolve into the big box as the two meet.
       element.animate(
         [
-          { backgroundColor: fill, boxShadow: ring, borderRadius: "9px" },
-          { backgroundColor: fill, boxShadow: ring, borderRadius: "9px", offset: 0.4 },
+          { backgroundColor: part === "icon" ? fill : "rgba(44, 44, 44, 0)", boxShadow: ring, borderRadius: "9px" },
+          { backgroundColor: part === "icon" ? fill : "rgba(44, 44, 44, 0)", boxShadow: ring, borderRadius: "9px", offset: 0.4 },
           { ...clear, borderRadius: "9px" },
         ],
         { duration: GROW_MS, easing: "ease-in-out", fill: "backwards" },
