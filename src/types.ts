@@ -103,6 +103,9 @@ export interface PluginSignals {
   /** When the newest version was published (ISO), as OpenDock lists it. */
   readonly published: string
   readonly archived: boolean
+  /** OpenDock's category of the plugin, so a configured plugin can wear its category's colour too; empty when unknown. */
+  readonly category: string
+  readonly categoryLabel: string
 }
 
 /** The answer to adding, editing or removing a source. */

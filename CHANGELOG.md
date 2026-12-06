@@ -3,6 +3,23 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.4 (unreleased)
+
+### Changed
+
+- **The eye and the update arrow are icons, not buttons.** The eye is only a picture and opens while the pointer is
+  anywhere on the card (the card itself opens the details). The update arrow is a bare amber icon, no pill or box,
+  that looks like it is downloading: a thickening runs down its shaft and into the arrowhead, faster while the card is
+  hovered. Clicking it still starts the update; its tooltip names the version.
+- **The update ember is more saturated and shorter**, and rises only a short way from the bottom of the card.
+- **A parallax glow.** The inner glow has a darker inset shadow under it, and on hover both follow the pointer in
+  opposite directions at different rates, so the card looks slightly layered.
+- **The more-actions button grows.** While the pointer is on a card it swings between smaller and bigger; pointed at
+  directly it grows to about one and a half times its size.
+- **Installed and Discover share one look.** Installed cards now wear their plugin's category colour, show its category
+  and last-updated date, show the same safety flags, and have the eye icon, as Discover cards do. A plugin the
+  catalogue does not know keeps the neutral glow, and a failed plugin a red one.
+
 ## 1.0.3 (unreleased)
 
 ### Changed

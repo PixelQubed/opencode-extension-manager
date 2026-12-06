@@ -368,7 +368,7 @@ describe("catalogue signals", () => {
   test("deprecation and install scripts come from npm; archived and the newest date from OpenDock", async () => {
     const npm = registry({ version: "2.0.0", deprecated: "use opencode-safe", scripts: { postinstall: "node setup.js", test: "bun test", install: "  " } })
     const catalogue = new Catalogue(dock({ archived: true, recentVersions: [{ version: "1.0.0", published: "2025-01-01T00:00:00Z" }, { version: "2.0.0", published: "2026-03-01T00:00:00Z" }] }) as never, new NpmClient(npm.impl as never, "https://npm.test"), memoryStore())
-    expect(await catalogue.signals("opencode-risky")).toEqual({ deprecated: "use opencode-safe", installScripts: ["postinstall"], published: "2026-03-01T00:00:00Z", archived: true })
+    expect(await catalogue.signals("opencode-risky")).toEqual({ deprecated: "use opencode-safe", installScripts: ["postinstall"], published: "2026-03-01T00:00:00Z", archived: true, category: "tools", categoryLabel: "Tools" })
     // Answered from the cache the second time.
     await catalogue.signals("opencode-risky")
     expect(npm.calls).toHaveLength(1)
@@ -381,8 +381,8 @@ describe("catalogue signals", () => {
 
   test("one source failing leaves its fields empty, and both failing is quiet", async () => {
     const onlyNpm = new Catalogue(dock(undefined) as never, new NpmClient(registry({ version: "1.0.0", scripts: { preinstall: "x" } }).impl as never, "https://npm.test"), memoryStore())
-    expect(await onlyNpm.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: ["preinstall"], published: "", archived: false })
+    expect(await onlyNpm.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: ["preinstall"], published: "", archived: false, category: "", categoryLabel: "" })
     const neither = new Catalogue(dock(undefined) as never, new NpmClient(registry(undefined).impl as never, "https://npm.test"), memoryStore())
-    expect(await neither.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: [], published: "", archived: false })
+    expect(await neither.signals("opencode-risky")).toEqual({ deprecated: "", installScripts: [], published: "", archived: false, category: "", categoryLabel: "" })
   })
 })

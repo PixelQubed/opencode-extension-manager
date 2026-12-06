@@ -106,22 +106,14 @@ export function GridGlyph() {
 }
 
 /**
- * The view button: a closed eye that opens when the pointer rests on the card's button. The host's icon set has no
- * closed eye, so both are drawn here; the lid opens and the closed line fades (styles.ts, `.oxm-eye`).
+ * The view icon: a closed eye that opens while the pointer is anywhere on the card. It is only a picture: the whole card
+ * opens the details when clicked (and the name is the keyboard's way in). The host's icon set has no closed eye, so both
+ * are drawn here; see styles.ts, `.oxm-eye`.
  */
-export function EyeButton(props: { label: string; onClick: () => void }) {
+export function EyeIcon() {
   return (
-    <button
-      type="button"
-      class="oxm-eye"
-      aria-label={props.label}
-      title={props.label}
-      onClick={(event) => {
-        event.stopPropagation()
-        props.onClick()
-      }}
-    >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <span class="oxm-eye" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
         <g class="oxm-eye-shut">
           <path d="M2 7.2c1.6 2.6 3.7 3.8 6 3.8s4.4-1.2 6-3.8" />
           <path d="M4.2 9.9 3.2 11.4M8 11v1.8M11.8 9.9l1 1.5" />
@@ -131,31 +123,53 @@ export function EyeButton(props: { label: string; onClick: () => void }) {
           <circle cx="8" cy="8" r="1.9" />
         </g>
       </svg>
-    </button>
+    </span>
   )
 }
 
 /**
- * The update button: just the arrow until the pointer or focus is on it, then it says which version it installs.
- * The text is always there for assistive technology.
+ * The update icon: an amber arrow that looks like it is downloading, a thickening running down its shaft over and
+ * over. It is a plain icon (the label is its tooltip and its accessible name) but clicking it starts the update.
  */
-export function UpdateButton(props: { ctx: Context; label: string; disabled?: boolean; onClick: () => void }) {
-  const Icon = props.ctx.ui.Icon
+export function UpdateIcon(props: { label: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       class="oxm-update"
       aria-label={props.label}
+      title={props.label}
       disabled={props.disabled}
       onClick={(event) => {
         event.stopPropagation()
         props.onClick()
       }}
     >
-      <Icon name="arrow-down-to-line" size="small" />
-      <span class="oxm-update-text">{props.label}</span>
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g class="oxm-dl-shaft" fill="currentColor" stroke="none">
+          <rect x="7.1" y="1.6" width="1.8" height="2.3" rx="0.9" />
+          <rect x="7.1" y="3.9" width="1.8" height="2.3" rx="0.9" />
+          <rect x="7.1" y="6.2" width="1.8" height="2.3" rx="0.9" />
+        </g>
+        <path class="oxm-dl-head" d="M4.6 8.1 8 11.5l3.4-3.4" />
+        <path class="oxm-dl-base" d="M3 14h10" />
+      </svg>
     </button>
   )
+}
+
+/** Moves the card's pointer position into `--mx` and `--my` (−1 to 1), which the glow's shadows follow for a little depth. */
+export function trackPointer(event: PointerEvent) {
+  const card = event.currentTarget as HTMLElement
+  const box = card.getBoundingClientRect()
+  if (box.width === 0 || box.height === 0) return
+  card.style.setProperty("--mx", String(Math.max(-1, Math.min(1, ((event.clientX - box.left) / box.width - 0.5) * 2)).toFixed(2)))
+  card.style.setProperty("--my", String(Math.max(-1, Math.min(1, ((event.clientY - box.top) / box.height - 0.5) * 2)).toFixed(2)))
+}
+
+export function releasePointer(event: PointerEvent) {
+  const card = event.currentTarget as HTMLElement
+  card.style.removeProperty("--mx")
+  card.style.removeProperty("--my")
 }
 
 /**

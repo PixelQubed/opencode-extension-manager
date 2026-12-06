@@ -11,8 +11,8 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
-import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
-import { CategoryStrip, EyeButton, GridGlyph, UpdateButton, openOnClick, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
+import type { CatalogueItem, InstalledEntry, PluginSignals, SearchInput, SearchResult, SourceStatus } from "../types"
+import { CategoryStrip, EyeIcon, GridGlyph, UpdateIcon, openOnClick, releasePointer, trackPointer, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
 import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
@@ -345,6 +345,16 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   const pin = () => pinTarget(entry())
   const busy = () => Boolean(model.busy())
   const label = () => (entry().kind === "local" ? fileName(entry().name.replace(/[\\/]+$/, "")) : entry().name)
+  const locale = () => ctx.locale.locale()
+  // The category, publication date and safety flags come from the catalogue, asked once the card is drawn; a plugin the
+  // catalogue does not know simply has none of them.
+  const signals = createLookup(
+    () => (entry().kind === "npm" ? entry().name : undefined),
+    (name) => model.signals(name),
+  )
+  const category = () => categoryOf({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" })
+  const flags = () => signalTags(signals(), Date.now())
+  const updated = () => agoCoarse(signals()?.published, Date.now(), locale())
 
   async function confirmUpdate() {
     const version = latest()
@@ -430,6 +440,7 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
       <Show when={entry().self}>
         <Tag tone="accent">{t("tag.self")}</Tag>
       </Show>
+      <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagTitle(t, locale(), signals(), signals()?.published, flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
     </>
   )
 
@@ -437,8 +448,9 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   const corner = () => (
     <div class="oxm-corner">
       <Show when={latest() && entry().kind === "npm"}>
-        <UpdateButton ctx={ctx} label={t("entry.updateShort", { version: latest() })} disabled={busy()} onClick={() => void confirmUpdate()} />
+        <UpdateIcon label={t("entry.updateShort", { version: latest() })} disabled={busy()} onClick={() => void confirmUpdate()} />
       </Show>
+      <EyeIcon />
       <Show
         when={!entry().self && entry().id}
         fallback={
@@ -461,8 +473,10 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
   /** Bottom right: more actions, its button swinging gently so it is found. */
   const actions = () => (
     <div class="oxm-actions">
-      <span class="oxm-pendulum">
-        <ui.Menu label={t("moreFor", { name: label() })} items={menu()} />
+      <span class="oxm-more-grow">
+        <span class="oxm-pendulum">
+          <ui.Menu label={t("moreFor", { name: label() })} items={menu()} />
+        </span>
       </span>
     </div>
   )
@@ -472,9 +486,13 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
       class="oxm-item"
       role="listitem"
       data-status={entry().status}
+      data-installed=""
       data-update={latest() && entry().kind === "npm" ? "" : undefined}
-      data-glow={entry().status === "failed" ? "danger" : "neutral"}
+      data-tone={entry().status !== "failed" && category() ? categoryTone({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" }) : undefined}
+      data-glow={entry().status === "failed" ? "danger" : category() ? undefined : "neutral"}
       onClick={openOnClick(inspect)}
+      onPointerMove={trackPointer}
+      onPointerLeave={releasePointer}
     >
       <PluginIcon ctx={ctx} model={model} name={entry().kind === "npm" ? entry().name : ""} version={entry().installedVersion} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
@@ -486,6 +504,16 @@ function InstalledItem(props: { ctx: Context; model: Model; entry: InstalledEntr
         </div>
         <Show when={props.layout === "grid"}>
           <div class="oxm-tags">{tags()}</div>
+        </Show>
+        <Show when={category() || updated()}>
+          <div class="oxm-meta-line">
+            <Show when={category()}>
+              <span class="oxm-category" data-tone={categoryTone({ category: signals()?.category ?? "", categoryLabel: signals()?.categoryLabel ?? "" })}>{signals()?.categoryLabel}</span>
+            </Show>
+            <Show when={updated()}>
+              <span>{t("stat.updated", { when: updated() })}</span>
+            </Show>
+          </div>
         </Show>
         <Show when={entry().status === "failed" && entry().error}>
           <p class="oxm-item-error" title={entry().error}>{entry().error}</p>
@@ -837,6 +865,14 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
   )
 }
 
+/** What a row's safety flag says in its tooltip; the same words on both tabs. */
+function flagTitle(t: Context["t"], locale: string, signals: PluginSignals | undefined, published: string | undefined, id: SignalId): string {
+  if (id === "deprecated") return t("tag.deprecated.title", { reason: signals?.deprecated ?? "" })
+  if (id === "scripts") return t("tag.scripts.title", { scripts: (signals?.installScripts ?? []).join(", ") })
+  if (id === "archived") return t("tag.archived.title")
+  return t("tag.stale.title", { when: agoCoarse(published, Date.now(), locale) })
+}
+
 /** Generation as a short tag, with where the claim comes from in its tooltip. */
 function generationTag(t: Context["t"], item: CatalogueItem): { label: string; tone: string; title: string } | undefined {
   if (item.generation === "unknown") return undefined
@@ -864,13 +900,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
   )
   const published = () => signals()?.published || item().published
   const flags = () => signalTags(signals(), Date.now())
-  const flagTitle = (id: SignalId) => {
-    const found = signals()
-    if (id === "deprecated") return t("tag.deprecated.title", { reason: found?.deprecated ?? "" })
-    if (id === "scripts") return t("tag.scripts.title", { scripts: (found?.installScripts ?? []).join(", ") })
-    if (id === "archived") return t("tag.archived.title")
-    return t("tag.stale.title", { when: agoCoarse(published(), Date.now(), locale()) })
-  }
+  const flagText = (id: SignalId) => flagTitle(t, locale(), signals(), published(), id)
   const stats = () => {
     const parts: string[] = []
     if (item().downloadsMonth !== undefined) parts.push(t("stat.downloads", { count: compactNumber(item().downloadsMonth!, locale()) }))
@@ -891,7 +921,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
           {t(`health.${item().health}`)}
         </Tag>
       </Show>
-      <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagTitle(flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
+      <For each={flags()}>{(flag) => <Tag tone={flag.tone} title={flagText(flag.id)}>{t(`tag.${flag.id}`)}</Tag>}</For>
       <Show when={item().git}>
         <Tag tone="info">{t("sources.kind.git")}</Tag>
       </Show>
@@ -904,7 +934,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
     </>
   )
   return (
-    <article class="oxm-item" role="listitem" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined} onClick={openOnClick(inspect)}>
+    <article class="oxm-item" role="listitem" data-tone={categoryOf(item()) ? categoryTone(item()) : undefined} onClick={openOnClick(inspect)} onPointerMove={trackPointer} onPointerLeave={releasePointer}>
       <PluginIcon ctx={ctx} model={model} name={item().git ? "" : item().name} category={categoryOf(item())} size={props.layout === "grid" ? "large" : "small"} />
       <div class="oxm-item-body">
         <div class="oxm-item-head">
@@ -933,7 +963,7 @@ function CatalogueItemView(props: { ctx: Context; model: Model; item: CatalogueI
         </div>
       </div>
       <div class="oxm-corner">
-        <EyeButton label={props.installed ? t("details") : item().git ? t("git.install") : t("discover.view")} onClick={inspect} />
+        <EyeIcon />
       </div>
     </article>
   )

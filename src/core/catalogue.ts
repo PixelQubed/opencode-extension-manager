@@ -545,6 +545,8 @@ export class Catalogue {
         installScripts: safety?.installScripts ?? [],
         published: newest ?? "",
         archived: plugin?.archived === true,
+        category: plugin?.item.category ?? "",
+        categoryLabel: plugin?.item.categoryLabel ?? "",
       }
     })
   }

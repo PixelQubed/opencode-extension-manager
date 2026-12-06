@@ -5,7 +5,7 @@ import type { PluginSignals } from "../src/types"
 
 const NOW = Date.parse("2026-12-06T12:00:00Z")
 const day = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
-const none: PluginSignals = { deprecated: "", installScripts: [], published: "", archived: false }
+const none: PluginSignals = { deprecated: "", installScripts: [], published: "", archived: false, category: "", categoryLabel: "" }
 
 describe("row signals", () => {
   test("unknown is never shown as a problem", () => {
@@ -15,7 +15,7 @@ describe("row signals", () => {
   })
 
   test("each concern gets its tag, the most serious first", () => {
-    const all = signalTags({ deprecated: "use other", installScripts: ["postinstall"], published: day(STALE_DAYS + 1), archived: true }, NOW)
+    const all = signalTags({ deprecated: "use other", installScripts: ["postinstall"], published: day(STALE_DAYS + 1), archived: true, category: "", categoryLabel: "" }, NOW)
     expect(all.map((tag) => tag.id)).toEqual(["deprecated", "archived", "scripts", "stale"])
     expect(all[0]!.tone).toBe("danger")
     expect(all.slice(1).every((tag) => tag.tone === "warn")).toBe(true)
