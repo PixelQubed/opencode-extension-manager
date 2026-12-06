@@ -3,7 +3,22 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## 0.6.0 (unreleased)
+## 0.7.0 (unreleased)
+
+Builds on 0.6.0's windowed list: browsing OpenDock by category.
+
+### Added
+
+- **Category chips.** The category menu is now a row of chips, each with its colour dot (the colour of the line on that
+  category's boxes) and plugin count. Pick one to browse a category; "All categories" clears it.
+- **Deeper reach inside a category.** When OpenDock caps a search at 50, the further pages now also split each
+  category by OpenCode compatibility (V1, V2, Desktop) as well as by sort order, so a large category such as agents
+  reaches far more of its plugins. With a compatibility filter chosen the list is already that part, and nothing
+  more is added. A walk asks for at most 150 slices.
+- **Honest end of list.** When OpenDock has returned everything it will for a search but holds more, the list ends
+  with "That is all OpenDock returns for this search: N of M" and the advice to pick a category or narrow the search.
+
+## 0.6.0
 
 Builds on 0.5.0's icons: a long Discover list stays light.
 

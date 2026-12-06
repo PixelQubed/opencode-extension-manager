@@ -68,6 +68,9 @@ export const PAGE = 50
 /** npm's ranking is read in chunks of this many raw results, and no deeper than this many chunks. */
 const NPM_DEPTH = 20
 const SORTS = ["score", "downloads", "stars", "trending", "updated"] as const
+const GENERATIONS = ["v1", "v2", "desktop"] as const
+/** The most slices one OpenDock page walk will ask for; past it the walk ends with what it has. */
+const SLICE_CAP = 150
 
 /** What one source found for a request, from its first result up to at least the wanted count. */
 interface Collected {
@@ -356,16 +359,17 @@ export class Catalogue {
 
   /**
    * OpenDock answers at most 50 results per request and has no offset. The first request is the usual one; when
-   * more is wanted, the same search is repeated per category (largest first) and then in each other sort order, and
-   * only results not seen yet are added. That reaches many times more plugins than one request, in a stable order,
-   * but not necessarily all of them: a category holding more than 50 matches keeps only the top of each sort.
+   * more is wanted, the same search is repeated per category (largest first), then per compatibility filter, then in
+   * each other sort order, and only results not seen yet are added. That reaches many times more plugins than one
+   * request, in a stable order, but not necessarily all of them: a part holding more than 50 matches keeps only the
+   * top of each sort.
    */
   private async searchOpenDock(input: SearchInput, opencodeVersion: string, want: number): Promise<Collected> {
     const refresh = Boolean(input.refresh)
     const base = {
       query: input.query.trim() || undefined,
       category: input.category || undefined,
-      opencode: input.generation,
+      opencode: input.generation as (typeof GENERATIONS)[number] | undefined,
       sort: input.sort ?? "score",
       limit: PAGE,
     }
@@ -394,29 +398,38 @@ export class Catalogue {
     let exhausted = first.value.total <= first.value.items.length
     if (!exhausted && items.length < want) {
       exhausted = true
-      // Slices that returned everything they match are never asked again in another sort.
+      // A slice is a category (or all of them), a sort and a compatibility filter. One that returned everything it
+      // matches is never asked again in another sort, and an unfiltered one covers its filtered parts.
       const complete = new Set<string>()
-      const slices = (input.category ? [input.category] : [...categories].sort((a, b) => b.count - a.count).map((category) => category.id)).filter(Boolean)
+      const part = (category: string | undefined, generation: string | undefined) => `${category ?? ""}|${generation ?? ""}`
+      const categoryIds = input.category ? [input.category] : [undefined, ...[...categories].sort((a, b) => b.count - a.count).map((category) => category.id)]
       const sorts = [base.sort, ...SORTS.filter((sort) => sort !== base.sort)]
+      // Without a compatibility filter each slice is also asked per generation, which cuts a large category into parts.
+      const generations: (typeof base.opencode)[] = input.generation ? [input.generation] : [undefined, ...GENERATIONS]
+      let asked = 0
       walk: for (const sort of sorts) {
-        for (const category of slices) {
-          if (complete.has(category)) continue
-          if (sort === base.sort && category === base.category) continue
-          if (items.length >= want) {
-            exhausted = false
-            break walk
-          }
-          try {
-            const next = await slice({ ...base, category, sort }, false)
-            if (next.value.total <= next.value.items.length) complete.add(category)
-            stale ||= next.stale
-            error ||= next.error
-            add(next.value.items)
-          } catch (failure) {
-            // Keep what was found; a page with nothing new reports the failure so the caller can retry.
-            if (items.length <= want - PAGE) throw failure
-            exhausted = false
-            break walk
+        for (const generation of generations) {
+          for (const category of categoryIds) {
+            if (category === "") continue
+            if (complete.has(part(category, undefined)) || complete.has(part(category, generation))) continue
+            if (sort === base.sort && category === base.category && generation === base.opencode) continue
+            if (items.length >= want) {
+              exhausted = false
+              break walk
+            }
+            if (++asked > SLICE_CAP) break walk
+            try {
+              const next = await slice({ ...base, category, sort, opencode: generation }, false)
+              if (next.value.total <= next.value.items.length) complete.add(part(category, generation))
+              stale ||= next.stale
+              error ||= next.error
+              add(next.value.items)
+            } catch (failure) {
+              // Keep what was found; a page with nothing new reports the failure so the caller can retry.
+              if (items.length <= want - PAGE) throw failure
+              exhausted = false
+              break walk
+            }
           }
         }
       }

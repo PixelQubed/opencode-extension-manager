@@ -313,4 +313,38 @@ describe("catalogue paging", () => {
     expect(new Set(names).size).toBe(names.length)
     expect(second.items.length).toBeGreaterThan(0)
   })
+  test("OpenDock: a large category is cut by compatibility filter to reach more of it", async () => {
+    // 120 plugins in one category, 40 per generation; every sort order returns the same top 50, so only the
+    // generation filter can reach the rest.
+    const rows = Array.from({ length: 120 }, (_, index) => ({ id: "agents", name: `opencode-agent-${String(index).padStart(3, "0")}`, opencode: (["v1", "v2", "desktop"] as const)[index % 3] }))
+    const dock = {
+      async search(args: Record<string, unknown>) {
+        const matching = rows.filter((plugin) => (!args.category || plugin.id === args.category) && (!args.opencode || plugin.opencode === args.opencode))
+        return { total: matching.length, items: matching.slice(0, Number(args.limit)).map((plugin) => toItem(row(plugin.name, { category: { id: plugin.id, name: plugin.id }, opencode: plugin.opencode }))!) }
+      },
+      async categories() {
+        return [{ id: "agents", label: "agents", count: rows.length }]
+      },
+      async plugin() {
+        throw new Error("unused")
+      },
+    }
+    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
+    const reach = async (generation?: "v2") => {
+      const names: string[] = []
+      let offset = 0
+      for (let guard = 0; guard < 10; guard++) {
+        const next = await catalogue.search({ query: "", source: "opendock", category: "agents", generation, offset }, "2.4.4")
+        names.push(...next.items.map((item) => item.name))
+        offset += next.items.length
+        if (!next.hasMore) break
+      }
+      return names
+    }
+    const all = await reach()
+    expect(new Set(all).size).toBe(all.length)
+    expect(all).toHaveLength(120)
+    // With a compatibility filter chosen the slices already are that part: nothing beyond it is added.
+    expect(await reach("v2")).toHaveLength(40)
+  })
 })

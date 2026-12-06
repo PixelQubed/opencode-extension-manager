@@ -108,7 +108,7 @@ export const styles = `
 }
 .oxm-icon[data-size="large"] { width: 44px; height: 44px; border-radius: 11px; }
 .oxm-icon img { width: 100%; height: 100%; object-fit: cover; }
-${AVATARS.map((name) => `.oxm-item[data-tone="${name}"], .oxm-category[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
+${AVATARS.map((name) => `.oxm-item[data-tone="${name}"], .oxm-category[data-tone="${name}"], .oxm-chip[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
 
 /* Tags */
 .oxm-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
@@ -144,6 +144,22 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
   color: ${muted}; font-size: 12.5px; overflow-wrap: anywhere; text-align: center;
 }
 .oxm-empty[data-tone="danger"] { color: ${danger}; }
+.oxm-end { margin: 0; padding: 14px 12px 4px; text-align: center; font-size: 12px; color: ${muted}; }
+/* Category chips: a sideways-scrolling row, each marked with the category's colour */
+.oxm-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${muted} 45%, transparent) transparent; min-width: 0; }
+.oxm-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; box-sizing: border-box;
+  border: 0.5px solid ${border}; background: transparent; color: ${muted}; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.oxm-chip[data-tone]::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--oxm-tone, ${muted}) 85%, transparent); }
+.oxm-chip:hover { color: var(--v2-text-text-base); }
+.oxm-chip[aria-pressed="true"] {
+  color: var(--v2-text-text-base); font-weight: 530;
+  border-color: color-mix(in srgb, var(--oxm-tone, ${muted}) 60%, transparent);
+  background: color-mix(in srgb, var(--oxm-tone, ${muted}) 12%, transparent);
+}
+.oxm-chip:focus-visible { outline: ${focus}; outline-offset: 1px; }
+.oxm-chip .oxm-count { background: transparent; padding: 0; min-width: 0; height: auto; }
 .oxm-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .oxm-more { display: flex; justify-content: center; align-items: center; min-height: 48px; padding: 8px 0; }
 .oxm-badge {

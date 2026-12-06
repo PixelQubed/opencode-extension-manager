@@ -7,7 +7,7 @@
 import { For, Show, createResource } from "solid-js"
 import { Store, type Context, type UiIconProps } from "@opencode/plugin/gui"
 import { Schema } from "effect"
-import type { CatalogueItem } from "../types"
+import type { CatalogueItem, Category } from "../types"
 import type { Model } from "./model"
 
 export const STATUS_FILTERS = ["all", "active", "disabled", "failed"] as const
@@ -155,6 +155,31 @@ const CATEGORY_TONES: Record<string, string> = {
   ui: "pink",
   infra: "gray",
   testing: "green",
+}
+
+/**
+ * One chip per category, in the category's colour (the same colour as the line on its boxes), with how many plugins it
+ * holds. Picking one narrows Discover to it; "All" clears it. A row that scrolls sideways rather than wrapping.
+ */
+export function CategoryStrip(props: { label: string; all: string; value: string; categories: readonly Category[]; change: (value: string) => void }) {
+  const chips = () => [
+    { id: "", label: props.all, tone: undefined as string | undefined, count: undefined as number | undefined },
+    ...props.categories.map((category) => ({ id: category.id, label: category.label, tone: CATEGORY_TONES[category.id] ?? "gray", count: category.count as number | undefined })),
+  ]
+  return (
+    <div class="oxm-chips" role="group" aria-label={props.label}>
+      <For each={chips()}>
+        {(chip) => (
+          <button type="button" class="oxm-chip" data-tone={chip.tone} aria-pressed={chip.id === props.value} onClick={() => props.change(chip.id)}>
+            {chip.label}
+            <Show when={chip.count !== undefined}>
+              <span class="oxm-count">{chip.count}</span>
+            </Show>
+          </button>
+        )}
+      </For>
+    </div>
+  )
 }
 
 /** The category id of an item: OpenDock's own id, or the label of an added source matched to one. */

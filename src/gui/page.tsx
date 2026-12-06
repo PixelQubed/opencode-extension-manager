@@ -12,7 +12,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 import type { Context, UiMenuEntry } from "@opencode/plugin/gui"
 import { sameRepository } from "../core/sources"
 import type { CatalogueItem, InstalledEntry, SearchInput, SearchResult, SourceStatus } from "../types"
-import { GridGlyph, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
+import { CategoryStrip, GridGlyph, PluginIcon, STATUS_FILTERS, SectionHead, Segmented, StateMessage, Tag, categoryOf, categoryTone, statusFilter, type BrowsePrefs } from "./browse"
 import { confirmChange } from "./confirm"
 import { openDetail } from "./detail"
 import { compactNumber, fileName, isDisabled, pinTarget, relativeTime } from "./format"
@@ -714,14 +714,6 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
             ]}
             onChange={(value) => prefs.update((p) => void (p.generation = value))}
           />
-          <Show when={!npmLike() && (category() || (result()?.categories.length ?? 0) > 0)}>
-            <ui.Select
-              label={t("discover.category")}
-              value={category() || "*"}
-              options={[{ value: "*", label: t("discover.category.all") }, ...(result()?.categories ?? []).map((item) => ({ value: item.id, label: `${item.label} (${item.count})` }))]}
-              onChange={(value) => prefs.update((p) => void (p.category = value === "*" ? "" : value))}
-            />
-          </Show>
           <ui.Select
             label={t("discover.installedFilter")}
             value={installedMode()}
@@ -731,6 +723,15 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
           <ui.Select label={t("discover.sort")} value={sort()} options={sorts()} onChange={(value) => prefs.update((p) => void (p.sort = value))} placement="bottom-end" />
         </div>
       </div>
+      <Show when={!npmLike() && (category() || (result()?.categories.length ?? 0) > 0)}>
+        <CategoryStrip
+          label={t("discover.category")}
+          all={t("discover.category.all")}
+          value={category()}
+          categories={result()?.categories ?? []}
+          change={(value) => prefs.update((p) => void (p.category = value))}
+        />
+      </Show>
       <Show
         when={!sourceError() && !error()}
         fallback={<StateMessage ctx={ctx} error text={sourceError() || t("discover.failed", { error: error() })} action={t("retry")} run={() => (sourceError() ? void loadSources() : void search(true))} />}
@@ -774,6 +775,10 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
               </Results>
               <Show when={result()!.hasMore}>
                 <MoreRow />
+              </Show>
+              {/* The end of what the source will give for this search, when it says there is more than it gave. */}
+              <Show when={!result()!.hasMore && result()!.total > items().length}>
+                <p class="oxm-end">{t("discover.limited", { shown: items().length, total: result()!.total })}</p>
               </Show>
             </Show>
           </Show>
