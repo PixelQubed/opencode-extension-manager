@@ -10,7 +10,7 @@ Nothing here has been run against the registry. Publishing, pushing and merging 
 | Version | `1.1.0`, a stable version: the workflow publishes it under `latest` |
 | Source | The merge commit on `main` that the Linux qualify run passes (the work is on `feat/discover-infinite-scroll` until then) |
 | Tarball | `pixelqubed-opencode-extension-manager-1.1.0.tgz`, produced by `scripts/pack.mjs` |
-| SHA-256 | Taken from the Linux qualify run's summary (step 1). Nothing is recorded in advance. |
+| SHA-256 | `8d550654a68ec2e80cde8dfe374ce3fd8b0e954a729a433d45f81a670d70718b`, from the Linux qualify run of commit `2331c2a` (see step 1). It equals the Windows pack of the same commit. Later commits that change only `docs/` do not change the tarball. |
 | Evidence | [1.x interface checks](qualification.md#interface-checks-for-1x-6-december-2026). The milestone record for the earlier candidates is unchanged. |
 
 The Windows and Linux packs hold the same files, but gzip output can differ between Node builds, so the Linux
@@ -43,6 +43,11 @@ environment `npm-publish`. These names must not change.
 
    Every step of `qualify` must pass, including the check that the Linux build reproduces the committed `dist/` bundle
    byte for byte and that `1.1.0` is not on npm yet. Note the SHA-256 the run summary shows. If it fails, stop.
+
+   **Done** in run [47658671901](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47658671901) on
+   `2331c2a` (6 December 2026). Every qualify step passed, including the reproduced bundle and the production
+   dependency audit (0 vulnerabilities), and the Linux SHA-256 equalled the local one. Run it again if the packaged
+   files (`src`, `dist`, `README.md`, `CHANGELOG.md`) change before publishing.
 
 2. **Merge into `main`** (review the branch first), so the publish job, which runs only on `main`, sees the same
    commits. Open a pull request, or fast-forward:

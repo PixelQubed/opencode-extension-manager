@@ -346,8 +346,12 @@ layouts) and the package's dependency declarations. It was checked in an isolate
 | Main-process network access (catalogue, icons, signals). | Unchanged and re-read: HTTPS only, public addresses only, validated DNS pinned, no redirects, 16 MiB cap, icons sniffed to PNG, JPEG, GIF or WebP and at most 256 KiB. |
 | Plugin sets (import). | Re-read: size and count limits, a format marker, and every entry checked with the install path's own validators. |
 
-Not covered: a Socket scan of 1.1.0 (it needs the package to be published); the Linux qualify run for this version;
-GitHub Actions referenced by tag rather than by commit; non-Windows platforms; screen readers.
+Linux qualification: run [47658671901](https://github.com/PixelQubed/opencode-extension-manager/actions/runs/47658671901)
+on `2331c2a` passed every `qualify` step (install from the lockfile, typecheck, tests, build, the committed bundle
+reproduced byte for byte, production audit with 0 vulnerabilities, pack and tarball verification). Its SHA-256,
+`8d550654a68ec2e80cde8dfe374ce3fd8b0e954a729a433d45f81a670d70718b`, equals the Windows pack. Nothing was published.
+
+Not covered: a Socket scan of 1.1.0 (it needs the package to be published); GitHub Actions referenced by tag rather than by commit; non-Windows platforms; screen readers.
 
 ## Findings that shaped the design
 
