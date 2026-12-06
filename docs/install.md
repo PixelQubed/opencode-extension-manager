@@ -12,7 +12,7 @@ after any change to that entry. The background server reloads plugins by itself;
 ### A. From npm
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@1.1.0
+opencode plugin add @pixelqubed/opencode-extension-manager@0.0.1
 ```
 
 The CLI installs the package and writes the pinned entry. Naming the exact version keeps the entry pinned, so the
@@ -25,29 +25,29 @@ Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.s
 1. Check the hash. The two values must match:
 
    ```powershell
-   (Get-FileHash .\pixelqubed-opencode-extension-manager-1.1.0.tgz -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash .\pixelqubed-opencode-extension-manager-0.0.1.tgz -Algorithm SHA256).Hash.ToLower()
    ```
 
    ```powershell
-   Get-Content .\pixelqubed-opencode-extension-manager-1.1.0.tgz.sha256
+   Get-Content .\pixelqubed-opencode-extension-manager-0.0.1.tgz.sha256
    ```
 
 2. Install it into a folder of its own. With the source checked out, one command does this and never overwrites an
    existing folder:
 
    ```powershell
-   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-1.1.0.tgz
+   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-0.0.1.tgz
    ```
 
    Without the source, do the same by hand: create a folder such as
-   `%LOCALAPPDATA%\opencode-extension-manager\1.1.0`, copy the tarball into it, add a `package.json` containing
-   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-1.1.0.tgz" } }`,
+   `%LOCALAPPDATA%\opencode-extension-manager\0.0.1`, copy the tarball into it, add a `package.json` containing
+   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-0.0.1.tgz" } }`,
    and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This installs the plugin and its one
    dependency, `jsonc-parser`. OpenCode supplies `@opencode/plugin` and `effect` itself, so they are declared as
    optional peers and are not installed beside the plugin. No install scripts run.
 
 3. Add the folder's plugin directory to `plugins`, as a `file:` URL, for example
-   `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/1.1.0/node_modules/@pixelqubed/opencode-extension-manager"`.
+   `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/0.0.1/node_modules/@pixelqubed/opencode-extension-manager"`.
    The script prints this URL. Restart Desktop.
 
 ### C. From a checkout
@@ -67,7 +67,7 @@ server lists the id `extension-manager` as active.
 - **Standalone.** Install the new tarball into a new folder (step B), replace the one `plugins` line with the new
   URL, and restart Desktop. Keep the old folder until you are satisfied: it is the rollback.
 - **From 0.1.0.** Version 0.1.0 was unscoped (`opencode-extension-manager`, never published to npm). Replace its
-  `plugins` line with the 1.1.0 entry. Settings kept by Desktop (view, filters, sources, history and the
+  `plugins` line with the 0.0.1 entry. Settings kept by Desktop (view, filters, sources, history and the
   "Update when idle" switches) carry over, because the runtime id is unchanged.
 - **From 0.2.0-rc.1 or 0.2.0-rc.2.** Replace the version in the entry. The page's layout default is now the grid, but a
   layout you chose earlier is kept.

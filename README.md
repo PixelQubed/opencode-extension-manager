@@ -88,7 +88,7 @@ Step-by-step instructions for every route, upgrades, rollback and removal are in
 ### From npm
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@1.1.0
+opencode plugin add @pixelqubed/opencode-extension-manager@0.0.1
 ```
 
 Restart OpenCode Desktop afterwards. The manager adds itself to the global config pinned to that exact version.
