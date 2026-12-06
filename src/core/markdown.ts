@@ -4,7 +4,7 @@
  *
  * - raw HTML is reduced to its text (an `<img>` becomes an image placeholder, `<br>` a line break, everything else
  *   is dropped and its text kept);
- * - images are never loaded: they become placeholders carrying their alternative text;
+ * - images are read as nodes carrying their address and alternative text; what may be loaded is decided by safeImage;
  * - links keep their address for the window to open on request, after its own checks.
  *
  * It covers what READMEs use: ATX and setext headings, paragraphs, emphasis, strong, strikethrough, inline code,
@@ -550,6 +550,32 @@ export function safeLink(href: string, base = ""): string {
     const url = new URL(trimmed.replace(/^\.\//, ""), `${root}/blob/HEAD/`)
     // A relative link stays inside the repository it came from.
     return url.protocol === "https:" && url.href.toLowerCase().startsWith(`${root.toLowerCase()}/`) ? url.href : ""
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * Where a README image may be loaded from: an `https:` address, or a path inside the package's repository page, which is
+ * read from the repository's raw files. A GitHub "blob" address is turned into its raw file. Anything else (`http:`,
+ * `data:`, `file:`, a path with no known repository, a path that climbs out of it) gives "" and the image stays a
+ * placeholder.
+ */
+export function safeImage(src: string, base = ""): string {
+  const trimmed = src.trim()
+  if (!trimmed) return ""
+  const github = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(base)
+  const gitlab = /^https:\/\/gitlab\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(base)
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("//")) {
+    if (!/^https:\/\/[^\s/]/i.test(trimmed)) return ""
+    const blob = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:blob|raw)\/(.+)$/i.exec(trimmed)
+    return blob ? `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]!.replace(/\?raw=true$/i, "")}` : trimmed
+  }
+  const root = github ? `https://raw.githubusercontent.com/${github[1]}/${github[2]}/HEAD/` : gitlab ? `https://gitlab.com/${gitlab[1]}/${gitlab[2]}/-/raw/HEAD/` : ""
+  if (!root) return ""
+  try {
+    const url = new URL(trimmed.replace(/^\.\//, "").replace(/^\//, ""), root)
+    return url.protocol === "https:" && url.href.startsWith(root) ? url.href : ""
   } catch {
     return ""
   }

@@ -224,6 +224,7 @@ export const styles = `
   outline: 0.5px solid ${border}; outline-offset: -0.5px;
 }
 .oxm-icon[data-size="large"] { width: 36px; height: 36px; border-radius: 9px; }
+.oxm-icon[data-size="huge"] { width: 52px; height: 52px; border-radius: 12px; }
 .oxm-icon img { width: 100%; height: 100%; object-fit: cover; }
 ${AVATARS.map((name) => `.oxm-item[data-tone="${name}"], .oxm-category[data-tone="${name}"], .oxm-chip[data-tone="${name}"] { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join("\n")}
 
@@ -301,10 +302,42 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-banners { display: flex; flex-direction: column; gap: 8px; }
 .oxm-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 
-/* Details dialog */
-.oxm-detail { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+/* Details dialog: the plugin's card again, larger. The host draws the dialog, so its slots are styled through what they hold;
+   the host's title is kept for screen readers and the card's own name takes its place on screen. */
+[data-slot="dialog-container"]:has(.oxm-detail) { position: relative; animation: none !important; border: 0.5px solid ${border}; }
+[data-slot="dialog-content"]:has(.oxm-detail) { animation: none !important; }
+[data-slot="dialog-container"]:has(.oxm-detail):not([data-oxm-ready]) { opacity: 0; }
+[data-slot="dialog-container"]:has(.oxm-detail)::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--oxm-tone, ${muted}) 9%, transparent),
+    inset 0 14px 22px -15px color-mix(in srgb, var(--oxm-tone, ${muted}) 22%, transparent),
+    inset 0 -11px 17px -10px rgba(0, 0, 0, 0.42);
+}
+${AVATARS.map((name) => `[data-slot="dialog-container"]:has(.oxm-detail[data-tone="${name}"]) { --oxm-tone: var(--v2-avatar-border-${name}, ${muted}); }`).join(String.fromCharCode(10))}
+[data-slot="dialog-container"]:has(.oxm-detail[data-glow="neutral"]) { --oxm-tone: ${muted}; }
+[data-slot="dialog-content"]:has(.oxm-detail) [data-slot="dialog-title-group"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[data-slot="dialog-content"]:has(.oxm-detail) [data-slot="dialog-header"] { position: absolute !important; top: 10px; inset-inline-end: 10px; z-index: 3; padding: 0 !important; margin: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; width: auto; }
+.oxm-detail { display: flex; flex-direction: column; gap: 14px; min-height: 400px; padding-top: 14px; }
+.oxm-detail-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: start; padding-inline-end: 30px; }
+.oxm-detail-icon { display: inline-flex; }
+.oxm-detail-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.oxm-detail-name { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; color: var(--v2-text-text-base); overflow-wrap: anywhere; }
+.oxm-detail .oxm-detail-desc { margin: 0; font-size: 13px; line-height: 1.5; color: ${muted}; overflow-wrap: anywhere; }
+.oxm-detail-desc > span { display: inline-block; }
+.oxm-detail-card .oxm-desc + .oxm-tags { position: relative; margin-top: 8px; padding-top: 10px; }
+.oxm-detail-card .oxm-desc + .oxm-tags::before {
+  content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--v2-text-text-base, #8a8a8a) 38%, transparent) 50%, transparent 100%);
+}
+.oxm-detail-card .oxm-meta-line { font-size: 12px; }
+.oxm-detail-card .oxm-updated { font-size: 11.5px; }
+.oxm-detail-head { border-top: 0.5px solid ${border}; padding-top: 12px; }
 .oxm-detail-head { display: flex; flex-direction: column; gap: 8px; }
 .oxm-detail-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+/* README images: shown once loaded, never wider than the text */
+.oxm-md-img { max-width: 100%; max-height: 420px; height: auto; object-fit: contain; vertical-align: middle; border-radius: 6px; opacity: 0; transition: opacity 320ms ease; }
+.oxm-md-img[data-loaded] { opacity: 1; }
 .oxm-verdict { font-size: 12px; color: ${success}; }
 .oxm-verdict[data-verdict="range"], .oxm-verdict[data-verdict="unknown"] { color: ${warn}; }
 .oxm-verdict[data-verdict="incompatible"] { color: ${danger}; }

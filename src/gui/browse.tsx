@@ -308,14 +308,14 @@ export function fallbackIcon(name: string, category = ""): UiIconProps["name"] {
  * A plugin's icon tile. The image, when the package declares one, comes from the main process as a validated
  * `data:` URL; this window never requests an image address itself.
  */
-export function PluginIcon(props: { ctx: Context; model: Model; name: string; version?: string; category?: string; size?: "small" | "large" }) {
+export function PluginIcon(props: { ctx: Context; model: Model; name: string; version?: string; category?: string; size?: "small" | "large" | "huge" }) {
   const image = createLookup(
     () => (props.name && !props.name.includes(":") ? { name: props.name, version: props.version ?? "" } : undefined),
     (key) => props.model.icon(key.name, key.version),
   )
   return (
     <span class="oxm-icon" data-size={props.size ?? "small"} aria-hidden="true">
-      <Show when={image()} fallback={<props.ctx.ui.Icon name={fallbackIcon(props.name, props.category)} size={props.size === "large" ? "large" : "normal"} />}>
+      <Show when={image()} fallback={<props.ctx.ui.Icon name={fallbackIcon(props.name, props.category)} size={props.size === "large" || props.size === "huge" ? "large" : "normal"} />}>
         {(src) => <img src={src()} alt="" draggable={false} />}
       </Show>
     </span>

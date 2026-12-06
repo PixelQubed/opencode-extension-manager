@@ -1,12 +1,12 @@
 /**
  * Renders a README from the tree src/core/markdown.ts reads. Every node becomes an ordinary element or a text node:
- * no README text is ever set as HTML, no image is loaded, and a link opens only when it is clicked, through the
+ * no README text is ever set as HTML, an image is loaded only from a safe https address (see safeImage), and a link opens only when it is clicked, through the
  * system browser, and only to a web address (see safeLink). Code blocks use the host's own code block.
  */
-import { For, Show, createMemo, type JSX } from "solid-js"
+import { For, Show, createMemo, createSignal, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { Context } from "@opencode/plugin/gui"
-import { type Block, type Inline, parseMarkdown, safeLink } from "../core/markdown"
+import { type Block, type Inline, parseMarkdown, safeImage, safeLink } from "../core/markdown"
 
 /** Languages the host would draw rather than show as text. */
 const DRAWN = new Set(["mermaid"])
@@ -108,12 +108,7 @@ function InlineView(props: { ctx: Context; node: Inline; base: string }): JSX.El
     case "break":
       return <br />
     case "image":
-      // Never loaded: a README image is a request to an address the package chose.
-      return (
-        <span class="oxm-md-image" title={node.src || undefined}>
-          {node.alt ? ctx.t("readme.image", { alt: node.alt }) : ctx.t("readme.imageUntitled")}
-        </span>
-      )
+      return <ReadmeImage ctx={ctx} alt={node.alt} src={node.src} base={props.base} />
     case "link": {
       const href = safeLink(node.href, props.base)
       if (!href) return <span title={node.href}>{children(node.children)}</span>
@@ -139,4 +134,40 @@ function InlineView(props: { ctx: Context; node: Inline; base: string }): JSX.El
       )
     }
   }
+}
+
+/**
+ * A README image. It is loaded only from an address safeImage allows, without cookies or a referrer, and a few at a
+ * time as they scroll into view; when it cannot be loaded (blocked, missing, not an image) the placeholder with its
+ * alternative text stays, so nothing is lost.
+ */
+function ReadmeImage(props: { ctx: Context; alt: string; src: string; base: string }) {
+  const url = () => safeImage(props.src, props.base)
+  const [failed, setFailed] = createSignal(false)
+  const [loaded, setLoaded] = createSignal(false)
+  const placeholder = () => (props.alt ? props.ctx.t("readme.image", { alt: props.alt }) : props.ctx.t("readme.imageUntitled"))
+  return (
+    <Show
+      when={url() && !failed()}
+      fallback={
+        <span class="oxm-md-image" title={props.src || undefined}>
+          {placeholder()}
+        </span>
+      }
+    >
+      <img
+        class="oxm-md-img"
+        data-loaded={loaded() ? "" : undefined}
+        src={url()}
+        alt={props.alt}
+        title={props.alt || undefined}
+        loading="lazy"
+        decoding="async"
+        referrerpolicy="no-referrer"
+        draggable={false}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    </Show>
+  )
 }

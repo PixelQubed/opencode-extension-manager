@@ -3,6 +3,24 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.8 (unreleased)
+
+### Changed
+
+- **The details dialog is the plugin's card, larger.** Its header has the same icon, resolved name, description, tag
+  bubbles with the soft divider, category, figures and "Updated" row as the card, inside a box with the same inner
+  glow in the category's colour. The version picker, links and README follow. The header is drawn from what the
+  catalogue already said, so it is there at once while the package details load.
+- **The dialog grows out of the card you clicked** instead of rising from the bottom: the box grows and moves from the
+  card's place to its own, and the icon, name, description and tags travel from where they were on the card to where
+  they sit in the dialog, fading in as they go. The description fades in line by line, and the README appears a block
+  at a time, line by line. A dialog opened without a card still rises from the bottom. Reduced motion skips all of it.
+- **README images now load.** Only from `https:` addresses, or from the package's own repository (relative paths are read
+  from its raw files, and GitHub "blob" addresses become raw ones). They are fetched lazily, without a referrer, fade in
+  once loaded, and keep their placeholder with the alternative text if they cannot be loaded. `http:`, `data:` and
+  `file:` addresses are never loaded.
+- **The "Updated" figure counts up more slowly** (1.7 seconds rather than 0.7).
+
 ## 1.0.7 (unreleased)
 
 ### Changed
