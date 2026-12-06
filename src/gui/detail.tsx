@@ -2,7 +2,7 @@
  * Package details: versions with a compatibility verdict each, links, health and the README; install or switch to
  * the selected version after an explicit confirmation every time.
  */
-import { For, Show, createEffect, createMemo, createSignal, onMount } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import type { CatalogueItem, InstalledEntry, PackageDetail } from "../types"
 import { PluginIcon, StateMessage, Tag, categoryOf, categoryTone } from "./browse"
@@ -12,7 +12,7 @@ import { displayName } from "./names"
 import { signalTags } from "./signals"
 import { confirmChange } from "./confirm"
 import { openIntelligence } from "./intelligence"
-import { compactNumber, defaultVersion, installWarnings, shortDate, verdictText } from "./format"
+import { defaultVersion, installWarnings, shortDate, verdictText } from "./format"
 import type { Model } from "./model"
 import { Markdown } from "./markdown"
 import { enterDialog, fadeLines, revealBlocks } from "./morph"
@@ -152,6 +152,8 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
   const flags = () => signalTags(signals(), Date.now())
   const published = () => signals()?.published || props.item?.published
   let readme: HTMLDivElement | undefined
+  let leave: (() => void) | undefined
+  onCleanup(() => leave?.())
   let revealed = false
   createEffect(() => {
     if (!detail() || revealed) return
@@ -179,7 +181,9 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
     >
       <div
         class="oxm-detail"
-        ref={(element) => enterDialog(element, locale())}
+        ref={(element) => {
+          leave = enterDialog(element, locale())
+        }}
         data-tone={category() ? categoryTone(categoryInfo()) : undefined}
         data-glow={category() ? undefined : "neutral"}
       >
@@ -187,7 +191,7 @@ function DetailDialog(props: { ctx: Context; model: Model; name: string; entry: 
           <span class="oxm-detail-icon" data-part="icon">
             <PluginIcon ctx={ctx} model={model} name={props.name} category={category()} version={entry()?.installedVersion} size="huge" />
           </span>
-          <div class="oxm-detail-main">
+          <div class="oxm-detail-main" data-part="body">
             <h2 class="oxm-detail-name" data-part="name" title={props.name}>
               {shownName()}
             </h2>

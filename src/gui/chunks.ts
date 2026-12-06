@@ -4,7 +4,7 @@
 export const CHUNK = 12
 
 /** Heights per item before any chunk has been measured: a one-line row, and a card in a three-column grid. */
-const GUESS: Record<string, number> = { list: 76, grid: 62 }
+const GUESS: Record<string, number> = { list: 84, grid: 62 }
 
 /** The number of chunks `length` items fall into. */
 export const chunkCount = (length: number, size = CHUNK) => Math.ceil(Math.max(0, length) / size)

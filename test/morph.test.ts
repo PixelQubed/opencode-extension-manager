@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { lineIndexes, partStart, rememberOrigin, takeOrigin } from "../src/gui/morph"
+import { insideStart, lineIndexes, partStart, rememberOrigin, takeOrigin } from "../src/gui/morph"
 
 test("words on the same line share an index, and a lower word starts the next", () => {
   expect(lineIndexes([0, 0, 1, 20, 20, 21, 41])).toEqual([0, 0, 0, 1, 1, 1, 2])
@@ -28,4 +28,12 @@ test("the remembered card is used once and only while it is fresh", () => {
   expect(takeOrigin()).toBeUndefined()
   rememberOrigin(card)
   expect(takeOrigin(Date.now() + 60_000)).toBeUndefined()
+})
+
+test("a part inside the text column starts where it was on the card relative to the column", () => {
+  const card = { column: { left: 100, top: 40, width: 150, height: 90 }, name: { left: 100, top: 40, width: 80, height: 17 }, desc: { left: 100, top: 62, width: 150, height: 30 } }
+  const dialog = { column: { left: 300, top: 200, width: 500, height: 150 }, name: { left: 300, top: 200, width: 500, height: 24 }, desc: { left: 300, top: 236, width: 500, height: 40 } }
+  expect(insideStart(card.name, card.column, dialog.name, dialog.column)).toEqual({ x: 0, y: 0 })
+  // The description sat 22px below the column's top on the card and sits 36px below it in the dialog.
+  expect(insideStart(card.desc, card.column, dialog.desc, dialog.column)).toEqual({ x: 0, y: 22 - 36 })
 })

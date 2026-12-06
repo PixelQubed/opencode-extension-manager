@@ -92,7 +92,7 @@ export function flagTitle(t: Context["t"], locale: string, signals: PluginSignal
 }
 
 /** Generation as a short tag, with where the claim comes from in its tooltip. */
-export function generationTag(t: Context["t"], item: CatalogueItem): { label: string; tone: string; title: string } | undefined {
+function generationTag(t: Context["t"], item: CatalogueItem): { label: string; tone: string; title: string } | undefined {
   if (item.generation === "unknown") return undefined
   const fromCatalogue = (item.sources ?? [{ id: item.source }]).some((source) => source.id === "opendock")
   const evidence = t(fromCatalogue ? "tag.gen.catalogue" : "tag.gen.declared", { value: t(`gen.${item.generation}`) })

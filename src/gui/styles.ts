@@ -85,10 +85,13 @@ export const styles = `
 /* Discover draws its rows in windowed chunks (see windowed.tsx); the rows of one chunk continue the list's rules into the next. */
 .oxm-chunk { min-width: 0; }
 .oxm-chunk + .oxm-chunk > .oxm-item:first-child { border-top: 0.5px solid ${border}; }
-.oxm-results[data-layout="list"] > .oxm-item:first-child, .oxm-results[data-layout="list"] > .oxm-chunk:first-child > .oxm-item:first-child { border-radius: 10px 10px 0 0; }
-.oxm-results[data-layout="list"] > .oxm-item:last-child, .oxm-results[data-layout="list"] > .oxm-chunk:last-child > .oxm-item:last-child { border-radius: 0 0 10px 10px; }
-.oxm-results[data-layout="list"] > .oxm-item:only-child, .oxm-results[data-layout="list"] > .oxm-chunk:only-child > .oxm-item:only-child { border-radius: 10px; }
-.oxm-results[data-layout="list"] .oxm-item:hover { background: color-mix(in srgb, var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)) 55%, transparent); }
+/* The list: every row is a box of its own, with a gap between, like the tiles of the grid */
+.oxm-results[data-layout="list"] { gap: 8px; border: 0; background: none; border-radius: 0; }
+.oxm-results[data-layout="list"] > .oxm-chunk, .oxm-chunk[data-layout="list"] { display: flex; flex-direction: column; gap: 8px; }
+.oxm-results[data-layout="list"] .oxm-item {
+  border: 0.5px solid ${border}; border-radius: 10px; background: var(--v2-background-bg-layer-01, transparent);
+}
+.oxm-results[data-layout="list"] .oxm-item:hover { border-color: var(--v2-border-border-base, ${border}); background: color-mix(in srgb, var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.14)) 55%, var(--v2-background-bg-layer-01, transparent)); }
 .oxm-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .oxm-item-head { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
 .oxm-item-name {
@@ -98,7 +101,6 @@ export const styles = `
 .oxm-item-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .oxm-item-name:focus-visible { outline: ${focus}; outline-offset: 2px; border-radius: 3px; }
 .oxm-item .oxm-desc { margin: 0; font-size: 12px; line-height: 1.4; color: ${muted}; overflow-wrap: anywhere; }
-.oxm-item-spec { margin: 0; color: ${muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oxm-item-error { margin: 0; font-size: 12px; color: ${danger}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oxm-item[data-status="disabled"] .oxm-item-name { color: ${muted}; }
 .oxm-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -140,7 +142,6 @@ export const styles = `
 .oxm-results[data-layout="grid"] .oxm-item-head { padding-inline-end: 32px; }
 .oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-item-head { padding-inline-end: 70px; }
 .oxm-results[data-layout="grid"] .oxm-actions { position: absolute; inset-inline-end: 10px; bottom: 8px; }
-.oxm-results[data-layout="grid"] .oxm-item[data-installed] .oxm-item-spec { padding-inline-end: 30px; }
 .oxm-results[data-layout="grid"] .oxm-item[data-installed] { padding-bottom: 14px; }
 .oxm-item { cursor: pointer; }
 .oxm-results[data-layout="list"] .oxm-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
@@ -214,7 +215,7 @@ export const styles = `
 .oxm-icon img { animation: oxm-fade 320ms ease backwards; }
 .oxm-dot { transition: background-color 200ms ease; }
 .oxm-form, .oxm-confirm, .oxm-report, .oxm-self { animation: oxm-fade 240ms ease backwards; }
-.oxm-summary, .oxm-diff, .oxm-preview { transition: border-color 200ms ease, background-color 200ms ease; }
+.oxm-diff, .oxm-preview { transition: border-color 200ms ease, background-color 200ms ease; }
 
 /* Plugin icons: a neutral tile holding the plugin's image or a glyph; the category colour is the box's top line, not the icon */
 .oxm-icon {
@@ -299,7 +300,6 @@ ${tone("accent", "var(--v2-text-text-accent, #8e7cf0)")}
 .oxm-banner[data-tone="danger"] { color: ${danger}; border-color: color-mix(in srgb, ${danger} 35%, transparent); }
 .oxm-banner[data-tone="info"] { color: var(--v2-text-text-base); border-color: color-mix(in srgb, ${info} 35%, transparent); }
 .oxm-banner-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.oxm-banners { display: flex; flex-direction: column; gap: 8px; }
 .oxm-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 
 /* Details dialog: the plugin's card again, larger. The host draws the dialog, so its slots are styled through what they hold;
@@ -374,7 +374,6 @@ ${AVATARS.map((name) => `[data-slot="dialog-container"]:has(.oxm-detail[data-ton
 .oxm-confirm, .oxm-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .oxm-form .oxm-toolbar { padding: 0; }
 .oxm-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.oxm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
 .oxm-preview { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; border: 0.5px solid ${border}; }
 .oxm-preview[data-tone="warn"] { border-color: ${warn}; }
 .oxm-preview[data-tone="danger"] { border-color: ${danger}; }

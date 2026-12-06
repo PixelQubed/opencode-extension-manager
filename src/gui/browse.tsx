@@ -28,7 +28,7 @@ const schema = Schema.Struct({
   discoverInstalled: Schema.Literals(["all", "hide", "only"]),
 })
 export const browseStore = Store.global(schema, {
-  section: "installed", layout: "list", source: "opendock", generation: "v2", category: "",
+  section: "installed", layout: "grid", source: "opendock", generation: "v2", category: "",
   sort: "score", status: "all", installedSort: "configured", discoverInstalled: "all",
 })
 export type Preferences = typeof schema.Type

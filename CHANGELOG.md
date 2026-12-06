@@ -3,6 +3,26 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.0.9 (unreleased)
+
+### Changed
+
+- **The details dialog opens by merging boxes.** The icon and the text column start as small boxes at the card's size
+  and position, grow together into the larger box, and the new rows (version, links, README) fade in line by line,
+  faster than before. The text parts merge into one column rather than staying separate boxes.
+- **The dialog closes the way it opened:** the box compacts back to the card it came from while its text fades.
+- **Grid is the default layout**, and the list layouts on both tabs show the `@handle` or package name beside the
+  figures. List rows are separate bordered boxes.
+- **Installed cards no longer show the install location** under "Updated"; the tags already say it.
+- **Smooth scrolling is apparent for wheel notches.** Only a wheel step of 20 px or more counts as a notch, so
+  ordinary wheel input is smoothed and precision touchpad input is left alone.
+
+### Maintenance
+
+- Audit and refactor: `page.tsx` is split into `installed.tsx`, `discover.tsx` and a small shared `list.tsx`;
+  unused imports, locals, translation keys (en and zh) and CSS rules are removed. Behaviour is unchanged.
+- Self-update of the manager was exercised in the isolated profile (rc.1 to rc.2) and works.
+
 ## 1.0.8 (unreleased)
 
 ### Changed

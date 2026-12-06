@@ -18,7 +18,7 @@ test("items fall into whole chunks, the last one shorter", () => {
 })
 
 test("an empty box starts from a guess and then follows what full chunks measured", () => {
-  expect(placeholderHeight("list", CHUNK)).toBe(76 * CHUNK)
+  expect(placeholderHeight("list", CHUNK)).toBe(84 * CHUNK)
   measured("list", CHUNK, 960)
   expect(placeholderHeight("list", CHUNK)).toBe(960)
   expect(placeholderHeight("list", 6)).toBe(480)

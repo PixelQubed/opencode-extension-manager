@@ -29,12 +29,14 @@ test("the stretch grows against resistance and never passes its limit", () => {
   expect(stretch(-MAX_STRETCH, -500)).toBe(-MAX_STRETCH)
 })
 
-test("wheel units become pixels, and only whole large steps count as a mouse wheel", () => {
+test("wheel units become pixels, and only large steps count as a mouse wheel", () => {
   expect(pixelsOf(3, 1, 800)).toBe(48)
   expect(pixelsOf(1, 2, 800)).toBe(800)
   expect(pixelsOf(100, 0, 800)).toBe(100)
   expect(isNotch(100)).toBe(true)
   expect(isNotch(-120)).toBe(true)
   expect(isNotch(12)).toBe(false)
-  expect(isNotch(100.5)).toBe(false)
+  // A notch on a scaled display is fractional.
+  expect(isNotch(47.4)).toBe(true)
+  expect(isNotch(100.5)).toBe(true)
 })

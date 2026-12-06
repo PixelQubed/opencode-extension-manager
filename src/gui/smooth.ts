@@ -14,8 +14,8 @@
 export const MAX_STRETCH = 26
 /** The share of the remaining distance covered each frame. */
 export const EASE = 0.16
-/** Wheel steps smaller than this are a trackpad's. */
-const NOTCH = 40
+/** Wheel steps smaller than this are a trackpad's. A mouse notch on a scaled display is often fractional, so size alone decides. */
+const NOTCH = 20
 /** How long the wheel is quiet before the stretch lets go. */
 const RELEASE_MS = 110
 
@@ -39,7 +39,7 @@ export function pixelsOf(delta: number, mode: number, page: number): number {
 }
 
 /** Whether a wheel step is one notch of a mouse wheel rather than a piece of a trackpad's gesture. */
-export const isNotch = (pixels: number) => Math.abs(pixels) >= NOTCH && Number.isInteger(pixels)
+export const isNotch = (pixels: number) => Math.abs(pixels) >= NOTCH
 
 function scrollerOf(node: HTMLElement): HTMLElement | undefined {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
