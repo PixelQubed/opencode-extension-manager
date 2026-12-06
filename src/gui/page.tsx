@@ -495,8 +495,12 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
     })
   }
   const [result, setResult] = createSignal<SearchResult>()
+  /** Every result loaded so far, in order: the first page, then each page the scroll asked for. */
+  const [items, setItems] = createSignal<readonly CatalogueItem[]>([])
   const [error, setError] = createSignal("")
   const [searching, setSearching] = createSignal(false)
+  const [loadingMore, setLoadingMore] = createSignal(false)
+  const [moreError, setMoreError] = createSignal("")
   let sequence = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -508,22 +512,28 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
   )
   onCleanup(() => clearTimeout(timer))
 
+  const request = (refresh: boolean, offset: number): SearchInput => ({
+    query: debounced(),
+    source: source(),
+    category: (source() === "opendock" || source() === "all") && category() ? category() : undefined,
+    generation: generation() === "any" ? undefined : (generation() as "v2" | "desktop"),
+    sort: sort(),
+    refresh,
+    offset,
+  })
+  const keyOf = (item: CatalogueItem) => (item.git ?? item.name).toLowerCase()
+
   async function search(refresh = false) {
     const id = ++sequence
     setError("")
+    setMoreError("")
+    setLoadingMore(false)
     setSearching(true)
     try {
-      const input = {
-        query: debounced(),
-        source: source(),
-        category: (source() === "opendock" || source() === "all") && category() ? category() : undefined,
-        generation: generation() === "any" ? undefined : (generation() as "v2" | "desktop"),
-        sort: sort(),
-        refresh,
-      }
-      const next = (await model.bridge.search(input)) as unknown as SearchResult
+      const next = (await model.bridge.search(request(refresh, 0))) as unknown as SearchResult
       if (id !== sequence) return
       setResult(next)
+      setItems(next.items)
       setError("")
     } catch (cause) {
       if (id !== sequence) return
@@ -531,6 +541,72 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
     } finally {
       if (id === sequence) setSearching(false)
     }
+  }
+
+  /** Appends the next page. A newer search makes this one's answer irrelevant, so it is dropped. */
+  async function loadMore() {
+    const current = result()
+    if (!current?.hasMore || searching() || loadingMore()) return
+    const id = sequence
+    setMoreError("")
+    setLoadingMore(true)
+    try {
+      const next = (await model.bridge.search(request(false, items().length))) as unknown as SearchResult
+      if (id !== sequence) return
+      const known = new Set(items().map(keyOf))
+      const fresh = next.items.filter((item) => !known.has(keyOf(item)))
+      setItems([...items(), ...fresh])
+      // A page with nothing new ends the list, whatever the source claims, so the scroll can never spin.
+      setResult({ ...current, total: next.total, hasMore: next.hasMore && fresh.length > 0 })
+    } catch (cause) {
+      if (id !== sequence) return
+      setMoreError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      if (id === sequence) setLoadingMore(false)
+    }
+  }
+
+  /** The row after the list: loads the next page when it scrolls into view, and is a button for everyone else. */
+  function MoreRow() {
+    let row: HTMLDivElement | undefined
+    let observer: IntersectionObserver | undefined
+    onMount(() => {
+      if (!row || typeof IntersectionObserver === "undefined") return
+      observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && !moreError() && void loadMore(), { rootMargin: "600px 0px" })
+      observer.observe(row)
+    })
+    // Looking again after each page tells whether the row is still in view, which a plain observer does not repeat.
+    createEffect(
+      on(
+        () => [items().length, loadingMore()] as const,
+        () => {
+          if (!row || !observer) return
+          observer.unobserve(row)
+          observer.observe(row)
+        },
+        { defer: true },
+      ),
+    )
+    onCleanup(() => observer?.disconnect())
+    return (
+      <div class="oxm-more" ref={row}>
+        <Show
+          when={!moreError()}
+          fallback={<StateMessage ctx={ctx} error text={t("discover.moreFailed", { error: moreError() })} action={t("retry")} run={() => void loadMore()} />}
+        >
+          <Show
+            when={loadingMore()}
+            fallback={
+              <ui.Button size="small" variant="ghost" onClick={() => void loadMore()}>
+                {t("discover.loadMore")}
+              </ui.Button>
+            }
+          >
+            <StateMessage ctx={ctx} busy text={t("discover.loadingMore")} />
+          </Show>
+        </Show>
+      </div>
+    )
   }
 
   createEffect(
@@ -587,7 +663,9 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
     if (!current || searching() || error()) return ""
     const p = current.provenance
     const when = relativeTime(p.fetchedAt, Date.now(), locale())
-    const shown = t("discover.shown", { shown: current.items.length, total: current.total })
+    const count = items().length
+    // Where the source cannot say how many there are, the count found so far is shown as a lower bound.
+    const shown = current.hasMore && current.total <= count ? t("discover.shownMore", { shown: count }) : t("discover.shown", { shown: count, total: Math.max(current.total, count) })
     if (p.fallback) return `${t("discover.fallback", { error: p.error })} · ${shown}`
     if (p.stale) return `${t("discover.stale", { when, error: p.error })} · ${shown}`
     if (p.error) return `${t("discover.partial", { error: p.error })} · ${shown}`
@@ -648,7 +726,7 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
         >
           <Show when={result() && !searching()} fallback={<StateMessage ctx={ctx} busy text={t("discover.loading")} />}>
             <Show
-              when={result()!.items.length}
+              when={items().length}
               fallback={
                 <StateMessage
                   ctx={ctx}
@@ -666,8 +744,11 @@ function Discover(props: { prefs: BrowsePrefs; ctx: Context; model: Model; insta
               }
             >
               <Results layout={prefs.value.layout}>
-                <For each={result()!.items}>{(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}</For>
+                <For each={items()}>{(item) => <CatalogueItemView ctx={ctx} model={model} item={item} installed={props.installed(item)} layout={prefs.value.layout} />}</For>
               </Results>
+              <Show when={result()!.hasMore}>
+                <MoreRow />
+              </Show>
             </Show>
           </Show>
         </Show>

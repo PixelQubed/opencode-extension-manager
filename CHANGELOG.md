@@ -3,6 +3,16 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 0.3.0 (unreleased)
+
+### Added
+
+- **Infinite scroll in Discover.** The list no longer stops at 50 plugins: the next page loads as you scroll, with a
+  "Load more" button as the keyboard fallback. npm and added sources page through their full results.
+  OpenDock's documented search returns at most 50 results per request and has no offset, so further pages are
+  read as per-category and per-sort slices of the same search, without repeats. That reaches many times more of
+  its 3,000+ plugins but not necessarily all of them; narrowing by search or category reaches the rest.
+
 ## 0.2.0-rc.2 (release candidate, unpublished)
 
 Packaging and release-process changes only; the interface and behaviour are those of 0.2.0-rc.1.

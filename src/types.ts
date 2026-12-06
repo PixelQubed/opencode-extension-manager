@@ -77,11 +77,17 @@ export interface SearchInput {
   readonly generation?: "v2" | "desktop"
   readonly sort?: "score" | "downloads" | "stars" | "trending" | "updated"
   readonly refresh?: boolean
+  /** How many results the caller already has; the answer is the next page after them. */
+  readonly offset?: number
 }
 
 export interface SearchResult {
+  /** One page of results, starting at the request's `offset`. */
   readonly items: readonly CatalogueItem[]
+  /** All matches when the source knows them; otherwise a lower bound (what has been found so far). */
   readonly total: number
+  /** True when asking again with a larger `offset` can return more. */
+  readonly hasMore: boolean
   readonly categories: readonly Category[]
   readonly provenance: Provenance
   /** Per source, for the merged view: what each contributed or why it failed. */

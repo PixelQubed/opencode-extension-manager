@@ -13,7 +13,7 @@
 import type { CatalogueItem, Category, PackageDetail, Provenance, SearchInput, SearchResult, SourceStatus } from "../types"
 import { fromCatalogue, fromManifest, merge } from "./compat"
 import { type Fetch, SourceError, describe } from "./http"
-import type { NpmClient, Packument } from "./npm"
+import { NPM_CHUNK, type NpmClient, type Packument } from "./npm"
 import type { OpenDockClient, OpenDockPlugin } from "./opendock"
 import { BUILTIN_SOURCES, type SourceConfig, type SourceListing, matches, mergeListings, readSource, checkSource } from "./sources"
 
@@ -62,6 +62,24 @@ interface Cached<T> {
 }
 
 const HOUR = 60 * 60 * 1000
+
+/** Results per page. OpenDock never returns more than this in one request. */
+export const PAGE = 50
+/** npm's ranking is read in chunks of this many raw results, and no deeper than this many chunks. */
+const NPM_DEPTH = 20
+const SORTS = ["score", "downloads", "stars", "trending", "updated"] as const
+
+/** What one source found for a request, from its first result up to at least the wanted count. */
+interface Collected {
+  readonly items: CatalogueItem[]
+  readonly total: number
+  /** The source may hold results beyond `items`. */
+  readonly more: boolean
+  readonly categories: Category[]
+  readonly provenance: Provenance
+}
+
+const keyOf = (item: CatalogueItem) => (item.git ?? item.name).toLowerCase()
 
 export class Catalogue {
   private records: Record<string, CacheRecord> | undefined
@@ -174,16 +192,20 @@ export class Catalogue {
    * the built-in sources are known.
    */
   async search(input: SearchInput, opencodeVersion: string, sources: readonly SourceConfig[] = BUILTIN_SOURCES): Promise<SearchResult> {
-    if (input.source === "all") return this.searchAll(input, opencodeVersion, sources)
+    const offset = Number.isFinite(input.offset) ? Math.max(0, Math.floor(input.offset!)) : 0
+    // Sources are read from their first result up to the end of the requested page; each read is cached, so asking
+    // for the next page repeats no network call for the pages before it.
+    const want = offset + PAGE
+    if (input.source === "all") return this.searchAll(input, opencodeVersion, sources, offset, want)
     const source = sources.find((candidate) => candidate.id === input.source)
     if (!source) throw new SourceError(input.source, "not-found", `There is no source "${input.source}". It may have been removed.`)
     if (!source.enabled) throw new SourceError(source.label, "invalid", `${source.label} is disabled. Enable it under Sources to search it.`)
-    const result = await this.searchOne(source, input, opencodeVersion)
-    this.note(source.id, result)
-    return result
+    const found = await this.searchOne(source, input, opencodeVersion, want)
+    this.note(source.id, found)
+    return page(found, offset)
   }
 
-  private note(id: string, result: SearchResult): void {
+  private note(id: string, result: Pick<Collected, "total" | "provenance">): void {
     const previous = this.reads.get(id)
     this.reads.set(id, {
       count: id === "opendock" || id === "npm" ? previous?.count : result.total,
@@ -194,17 +216,19 @@ export class Catalogue {
     })
   }
 
-  private async searchOne(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
-    if (source.kind === "opendock") return this.searchOpenDock(input, opencodeVersion)
-    if (source.kind === "npm") return this.npmSearch(input, opencodeVersion, Boolean(input.refresh))
+  private async searchOne(source: SourceConfig, input: SearchInput, opencodeVersion: string, want: number): Promise<Collected> {
+    if (source.kind === "opendock") return this.searchOpenDock(input, opencodeVersion, want)
+    if (source.kind === "npm") return this.npmSearch(input, opencodeVersion, Boolean(input.refresh), want)
     return this.searchListing(source, input, opencodeVersion)
   }
 
   /** Every enabled source, merged; a failing source is reported in `bySource` and the rest still answer. */
-  private async searchAll(input: SearchInput, opencodeVersion: string, sources: readonly SourceConfig[]): Promise<SearchResult> {
+  private async searchAll(input: SearchInput, opencodeVersion: string, sources: readonly SourceConfig[], offset: number, want: number): Promise<SearchResult> {
     const enabled = sources.filter((source) => source.enabled)
-    const settled = await Promise.allSettled(enabled.map((source) => this.searchOne(source, { ...input, source: source.id }, opencodeVersion)))
+    const settled = await Promise.allSettled(enabled.map((source) => this.searchOne(source, { ...input, source: source.id }, opencodeVersion, want)))
     const lists: CatalogueItem[][] = []
+    let more = false
+    let known = 0
     const bySource: SourceStatus[] = []
     let categories: readonly Category[] = []
     let fetchedAt = 0
@@ -217,6 +241,8 @@ export class Catalogue {
         const duplicate = outcome.value.provenance.fallback && enabled.some((other) => other.kind === "npm")
         if (!duplicate) lists.push(outcome.value.items.map((item) => ({ ...item, sources: item.sources ?? [{ id: source.id, label: source.label, version: item.version ?? "" }] })))
         if (source.kind === "opendock") categories = outcome.value.categories
+        more ||= outcome.value.more
+        known = Math.max(known, outcome.value.total)
         fetchedAt = Math.max(fetchedAt, outcome.value.provenance.fetchedAt)
         stale ||= outcome.value.provenance.stale
         bySource.push(this.statusOf(source))
@@ -231,13 +257,15 @@ export class Catalogue {
     const failed = bySource.filter((status) => status.error)
     const error = failed.length > 0 ? failed.map((status) => `${status.label}: ${status.error}`).join(" ") : ""
     if (lists.length === 0 && enabled.length > 0) throw new SourceError("Sources", "offline", `No source answered. ${error}`)
-    return {
+    // The union is at least as large as its largest source and as what has been merged so far.
+    const found: Collected = {
       items,
-      total: items.length,
+      total: Math.max(items.length, known),
+      more,
       categories: [...categories],
       provenance: { source: "all", fetchedAt, stale, fallback: false, error },
-      bySource,
     }
+    return { ...page(found, offset), bySource }
   }
 
   /** The status of each source as last read; reads nothing. */
@@ -301,7 +329,7 @@ export class Catalogue {
     await this.persist()
   }
 
-  private async searchListing(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
+  private async searchListing(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<Collected> {
     const read = await this.listing(source, Boolean(input.refresh))
     // Source labels can change while the listing remains cached. The current owner-controlled label is
     // authoritative for provenance, including install confirmations.
@@ -316,53 +344,130 @@ export class Catalogue {
     items = items.map((item) => byName.get(item.name) ?? item)
     if (input.generation === "v2") items = items.filter((item) => item.generation === "v2" || item.generation === "both")
     if (input.generation === "desktop") items = items.filter((item) => item.desktop)
+    // An added source is read whole, so every page is a slice of the same list.
     return {
       items,
       total: items.length,
+      more: false,
       categories: [],
       provenance: { source: source.id, fetchedAt: read.at, stale: read.stale, fallback: false, error: read.error },
     }
   }
 
-  private async searchOpenDock(input: SearchInput, opencodeVersion: string): Promise<SearchResult> {
+  /**
+   * OpenDock answers at most 50 results per request and has no offset. The first request is the usual one; when
+   * more is wanted, the same search is repeated per category (largest first) and then in each other sort order, and
+   * only results not seen yet are added. That reaches many times more plugins than one request, in a stable order,
+   * but not necessarily all of them: a category holding more than 50 matches keeps only the top of each sort.
+   */
+  private async searchOpenDock(input: SearchInput, opencodeVersion: string, want: number): Promise<Collected> {
     const refresh = Boolean(input.refresh)
-    {
-      try {
-        const args = {
-          query: input.query.trim() || undefined,
-          category: input.category || undefined,
-          opencode: input.generation,
-          sort: input.sort ?? "score",
-          limit: 50,
+    const base = {
+      query: input.query.trim() || undefined,
+      category: input.category || undefined,
+      opencode: input.generation,
+      sort: input.sort ?? "score",
+      limit: PAGE,
+    }
+    const slice = (args: typeof base, force: boolean) => this.cached(`opendock:search:${JSON.stringify(args)}`, this.fresh, force, () => this.opendock.search(args))
+    let first: Cached<{ total: number; items: CatalogueItem[] }>
+    try {
+      first = await slice(base, refresh)
+    } catch (error) {
+      const fallback = await this.npmSearch(input, opencodeVersion, refresh, want)
+      return { ...fallback, provenance: { ...fallback.provenance, fallback: true, error: describe(error) } }
+    }
+    let categories: Category[] = []
+    try {
+      categories = await this.categories(refresh)
+    } catch {
+      // The list still works without category counts.
+    }
+    const items: CatalogueItem[] = []
+    const seen = new Set<string>()
+    const add = (rows: readonly CatalogueItem[]) => {
+      for (const row of rows) if (!seen.has(keyOf(row))) (seen.add(keyOf(row)), items.push(row))
+    }
+    add(first.value.items)
+    let stale = first.stale
+    let error = first.error
+    let exhausted = first.value.total <= first.value.items.length
+    if (!exhausted && items.length < want) {
+      exhausted = true
+      // Slices that returned everything they match are never asked again in another sort.
+      const complete = new Set<string>()
+      const slices = (input.category ? [input.category] : [...categories].sort((a, b) => b.count - a.count).map((category) => category.id)).filter(Boolean)
+      const sorts = [base.sort, ...SORTS.filter((sort) => sort !== base.sort)]
+      walk: for (const sort of sorts) {
+        for (const category of slices) {
+          if (complete.has(category)) continue
+          if (sort === base.sort && category === base.category) continue
+          if (items.length >= want) {
+            exhausted = false
+            break walk
+          }
+          try {
+            const next = await slice({ ...base, category, sort }, false)
+            if (next.value.total <= next.value.items.length) complete.add(category)
+            stale ||= next.stale
+            error ||= next.error
+            add(next.value.items)
+          } catch (failure) {
+            // Keep what was found; a page with nothing new reports the failure so the caller can retry.
+            if (items.length <= want - PAGE) throw failure
+            exhausted = false
+            break walk
+          }
         }
-        const result = await this.cached(`opendock:search:${JSON.stringify(args)}`, this.fresh, refresh, () => this.opendock.search(args))
-        let categories: Category[] = []
-        try {
-          categories = await this.categories(refresh)
-        } catch {
-          // The list still works without category counts.
-        }
-        const provenance: Provenance = { source: "opendock", fetchedAt: result.at, stale: result.stale, fallback: false, error: result.error }
-        return { items: result.value.items, total: result.value.total, categories, provenance }
-      } catch (error) {
-        const fallback = await this.npmSearch(input, opencodeVersion, refresh)
-        return { ...fallback, provenance: { ...fallback.provenance, fallback: true, error: describe(error) } }
       }
     }
+    const provenance: Provenance = { source: "opendock", fetchedAt: first.at, stale, fallback: false, error }
+    return { items, total: Math.max(first.value.total, items.length), more: !exhausted || items.length > want, categories, provenance }
   }
 
-  private async npmSearch(input: SearchInput, opencodeVersion: string, refresh: boolean): Promise<SearchResult> {
-    const result = await this.cached(`npm:search:${input.query.trim().toLowerCase()}`, this.fresh, refresh, () => this.npm.search(input.query, 50))
-    let items = await this.enrich(result.value.items, opencodeVersion)
-    if (input.generation === "v2") items = items.filter((item) => item.generation === "v2" || item.generation === "both")
-    if (input.generation === "desktop") items = items.filter((item) => item.desktop)
-    if (input.sort === "downloads") items = [...items].sort((a, b) => (b.downloadsMonth ?? -1) - (a.downloadsMonth ?? -1))
-    if (input.sort === "updated") items = [...items].sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""))
+  /**
+   * npm's ranking is read in chunks of 250 raw results. Each chunk is checked for compatibility, filtered and sorted
+   * on its own, so results already shown never move when the next chunk arrives.
+   */
+  private async npmSearch(input: SearchInput, opencodeVersion: string, refresh: boolean, want: number): Promise<Collected> {
+    const query = input.query.trim().toLowerCase()
+    const items: CatalogueItem[] = []
+    const seen = new Set<string>()
+    let exhausted = false
+    let fetchedAt = 0
+    let stale = false
+    let error = ""
+    for (let chunk = 0; chunk < NPM_DEPTH && items.length < want; chunk++) {
+      const from = chunk * NPM_CHUNK
+      let result: Cached<Awaited<ReturnType<NpmClient["search"]>>>
+      try {
+        // The first chunk keeps its earlier cache key, so saved answers still serve.
+        result = await this.cached(from === 0 ? `npm:search:${query}` : `npm:search:${query}:${from}`, this.fresh, refresh && chunk === 0, () => this.npm.search(input.query, NPM_CHUNK, from))
+      } catch (failure) {
+        if (items.length <= want - PAGE) throw failure
+        break
+      }
+      fetchedAt = chunk === 0 ? result.at : fetchedAt
+      stale ||= result.stale
+      error ||= result.error
+      let found = await this.enrich(result.value.items, opencodeVersion)
+      if (input.generation === "v2") found = found.filter((item) => item.generation === "v2" || item.generation === "both")
+      if (input.generation === "desktop") found = found.filter((item) => item.desktop)
+      if (input.sort === "downloads") found = [...found].sort((a, b) => (b.downloadsMonth ?? -1) - (a.downloadsMonth ?? -1))
+      if (input.sort === "updated") found = [...found].sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""))
+      for (const item of found) if (!seen.has(keyOf(item))) (seen.add(keyOf(item)), items.push(item))
+      // A short chunk, or one that reaches the number npm matched, is the end of the ranking.
+      if (result.value.raw < NPM_CHUNK || (result.value.available > 0 && from + NPM_CHUNK >= result.value.available)) {
+        exhausted = true
+        break
+      }
+    }
     return {
       items,
       total: items.length,
+      more: !exhausted || items.length > want,
       categories: [],
-      provenance: { source: "npm", fetchedAt: result.at, stale: result.stale, fallback: false, error: result.error },
+      provenance: { source: "npm", fetchedAt, stale, fallback: false, error },
     }
   }
 
@@ -442,5 +547,17 @@ function emptyDetail(name: string, catalogue: OpenDockPlugin | undefined, error:
     readmeTruncated: Boolean(catalogue?.readme),
     catalogue: Boolean(catalogue),
     error,
+  }
+}
+
+/** The page of a collected result that starts at `offset`. */
+function page(found: Collected, offset: number): SearchResult {
+  const end = offset + PAGE
+  return {
+    items: found.items.slice(offset, end),
+    total: found.total,
+    hasMore: found.items.length > end || found.more,
+    categories: found.categories,
+    provenance: found.provenance,
   }
 }

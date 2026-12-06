@@ -15,6 +15,8 @@ export const NPM_REGISTRY = "https://registry.npmjs.org"
 const SOURCE = "npm"
 const README_LIMIT = 40_000
 const PACKUMENT_LIMIT = 12 * 1024 * 1024
+/** The most results npm's search returns per request. */
+export const NPM_CHUNK = 250
 
 export interface Packument {
   readonly name: string
@@ -79,11 +81,15 @@ export class NpmClient {
     this.registry = registry.replace(/\/+$/, "")
   }
 
-  /** Free-text search, filtered to OpenCode plugins. npm's own monthly download count is used when present. */
-  async search(query: string, limit = 50): Promise<{ total: number; items: CatalogueItem[] }> {
+  /**
+   * Free-text search, filtered to OpenCode plugins. npm's own monthly download count is used when present.
+   * `from` is the offset into npm's own ranking (a chunk of up to 250 raw results); `raw` and `available` say how
+   * many objects this chunk held and how many npm matched, so a caller can tell when the ranking is exhausted.
+   */
+  async search(query: string, limit = 50, from = 0): Promise<{ total: number; items: CatalogueItem[]; raw: number; available: number }> {
     const text = [query.trim(), "opencode"].filter(Boolean).join(" ")
-    const response = await request(SOURCE, `${this.registry}/-/v1/search?size=250&text=${encodeURIComponent(text)}`, { timeoutMs: 12_000 }, this.fetchImpl)
-    const body = (await readJson(SOURCE, response)) as { objects?: unknown[] }
+    const response = await request(SOURCE, `${this.registry}/-/v1/search?size=${NPM_CHUNK}&from=${Math.max(0, Math.floor(from))}&text=${encodeURIComponent(text)}`, { timeoutMs: 12_000 }, this.fetchImpl)
+    const body = (await readJson(SOURCE, response)) as { objects?: unknown[]; total?: unknown }
     const items: CatalogueItem[] = []
     for (const raw of body.objects ?? []) {
       const object = raw as Record<string, unknown>
@@ -108,7 +114,8 @@ export class NpmClient {
         source: "npm",
       })
     }
-    return { total: items.length, items: items.slice(0, limit) }
+    const available = typeof body.total === "number" && Number.isFinite(body.total) ? body.total : 0
+    return { total: items.length, items: items.slice(0, limit), raw: (body.objects ?? []).length, available }
   }
 
   async packument(name: string, opencodeVersion: string): Promise<Packument> {
