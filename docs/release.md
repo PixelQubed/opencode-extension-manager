@@ -1,17 +1,17 @@
-# Publishing 1.1.1
+# Publishing 1.1.2
 
 Nothing here has been run against the registry. Publishing needs the owner's approval. The work is merged into `main`
-and tagged `v1.1.1`.
+and tagged `v1.1.2`.
 
 ## The release
 
 | Item | Value |
 | --- | --- |
 | Package | `@pixelqubed/opencode-extension-manager` |
-| Version | `1.1.1`, a stable version: the workflow publishes it under `latest` |
-| Source | `main`, at or after the commit tagged `v1.1.1` (the merge commit `633fb1b`) |
-| Tarball | `pixelqubed-opencode-extension-manager-1.1.1.tgz`, produced by `scripts/pack.mjs` |
-| SHA-256 | Not recorded yet: take it from the Linux qualify run of 1.1.1 (step 1). Commits that change only `docs/` do not change the tarball. |
+| Version | `1.1.2`, a stable version: the workflow publishes it under `latest` |
+| Source | `main`, at or after the commit tagged `v1.1.2` (the merge commit of the `fix/audit-reliability` pull request) |
+| Tarball | `pixelqubed-opencode-extension-manager-1.1.2.tgz`, produced by `scripts/pack.mjs` |
+| SHA-256 | Not recorded yet: take it from the Linux qualify run of 1.1.2 (step 1). Commits that change only `docs/` do not change the tarball. |
 | Evidence | [1.x interface checks](qualification.md#interface-checks-for-1x-6-december-2026). The milestone record for the earlier candidates is unchanged. |
 
 The Windows and Linux packs hold the same files, but gzip output can differ between Node builds, so the Linux
@@ -38,11 +38,11 @@ environment `npm-publish`. These names must not change.
    ```
 
    Every step of `qualify` must pass, including the check that the Linux build reproduces the committed `dist/` bundle
-   byte for byte and that `1.1.1` is not on npm yet. Note the SHA-256 the run summary shows. If it fails, stop. Not run
-   yet for 1.1.1: the earlier run for 1.1.0 does not count, because the version and the bundle changed.
+   byte for byte and that `1.1.2` is not on npm yet. Note the SHA-256 the run summary shows. If it fails, stop. Not run
+   yet for 1.1.2: earlier runs do not count, because the version and the bundle changed.
 
-2. **Merge into `main`.** Done: `feat/discover-infinite-scroll` and `chore/rc2-release-qualification` are both merged,
-   so the publish job, which runs only on `main`, sees the same commits.
+2. **Merge into `main`.** Done: `fix/audit-reliability` is merged through its pull request, so the publish job, which
+   runs only on `main`, sees the same commits.
 
 3. **Publish** from `main`, giving the SHA-256 from the qualify run so the run publishes only those exact bytes:
 
@@ -55,15 +55,15 @@ environment `npm-publish`. These names must not change.
 4. **Check the registry.** Allow a few minutes for processing:
 
    ```powershell
-   npm view @pixelqubed/opencode-extension-manager@1.1.1 dist.integrity dist-tags --prefer-online
+   npm view @pixelqubed/opencode-extension-manager@1.1.2 dist.integrity dist-tags --prefer-online
    ```
 
-   `latest` must read `1.1.1`. `next` still reads `0.2.0-rc.2`; leave it or move it, as you prefer.
+   `latest` must read `1.1.2`. `next` still reads `0.2.0-rc.2`; leave it or move it, as you prefer.
 
-5. **Tag.** `v1.1.1` already exists on the merge commit `633fb1b` and is pushed. Move it only if the published commit
+5. **Tag.** `v1.1.2` already exists on the merge commit and is pushed. Move it only if the published commit
    is a different one.
 
-If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-extension-manager@1.1.1 "<reason>"`.
+If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-extension-manager@1.1.2 "<reason>"`.
 `npm unpublish` is possible only within 72 hours, and the version number can never be reused.
 
 ## Upgrading the live installation (separate approval)
@@ -71,7 +71,7 @@ If something is wrong after publishing: `npm deprecate @pixelqubed/opencode-exte
 1. Close OpenCode Desktop.
 2. Check that no Desktop profile has a pending update, because its installer closes every Desktop.
 3. Replace only the manager's line in `%USERPROFILE%\.config\opencode\opencode.json`, keeping a copy of the file.
-   The new line is `@pixelqubed/opencode-extension-manager@1.1.1`, or the `file:///…` URL that
+   The new line is `@pixelqubed/opencode-extension-manager@1.1.2`, or the `file:///…` URL that
    `scripts/install-local.mjs` prints.
 4. Start Desktop.
 
