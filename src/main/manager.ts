@@ -24,18 +24,18 @@
  * written to the file the entry lives in. Install and enable/disable write the global config only.
  */
 import { tmpdir } from "node:os"
-import { dirname, resolve } from "node:path"
+import { basename, dirname, resolve } from "node:path"
 import type { Catalogue } from "../core/catalogue"
 import { describe } from "../core/http"
 import { CONFIG_DIR_SCOPE, type FileTarget, combineLayers, deepDefaults, setPointers } from "../core/descriptor"
 import { applyChanges, changes, parseJsonc } from "../core/jsonc-edit"
-import { type Json, type JsonObject, type JsonSchema, hasPlaceholder, mask, unmask, validate } from "../core/options"
+import { type Json, type JsonObject, type JsonSchema, hasPlaceholder, mask, sameJson, unmask, validate } from "../core/options"
 import { disableRule, enableRule, evaluateRules, exactDisableRules, isControlSpec, parseControl } from "../core/rules"
 import { parseGitLocation, sameRepository } from "../core/sources"
 import { type VersionPolicy, isExactVersion, isGitSpec, isPackageName, maxSatisfying, newer, parseSpec, policyOf, specFor } from "../core/spec"
 import type { InstalledEntry, ManagerState, Mutation, OptionsInfo, PolicyPreview, RestartStatus, SettingsFile, SettingsInfo, SettingsScope, Stage, UpdateCheck } from "../types"
 import { type Cli, classify } from "./cli"
-import { type ConfigSet, type Edit, type Entry, arrayKey, arrayLength, atomicWrite, editConfig, optionsEdit, readConfig, readFileState, serialise, specPath, targetFile } from "./config"
+import { type ConfigSet, type Edit, type Entry, FILE_NAMES, arrayKey, arrayLength, atomicWrite, editConfig, optionsEdit, readConfig, readFileState, serialise, specPath, targetFile } from "./config"
 import { type PackageOnDisk, onDisk, openCodeCache, schemaOf } from "./packages"
 import { type Folders, type FoundDescriptor, SchemaStore, descriptorFor, locate, resolveSchema } from "./plugin-settings"
 import { type Runtime, type RuntimePlugin, matchRuntime, normalisePath } from "./runtime"
@@ -103,9 +103,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const diskKey = (entry: { file: string; spec: string }) => `${entry.file}\n${entry.spec}`
 const comparable = (path: string) => (process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path))
 const fileOf = (key: string) => key.slice(0, key.lastIndexOf("#"))
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const same = (a: unknown, b: unknown) => sameJson(a ?? null, b ?? null)
 const SKIPPED: Mutation["stages"] = { command: "skipped", config: "unchanged", runtime: "skipped" }
 const HISTORY_LIMIT = 10
+const OUTSIDE = "That entry is not in a configuration this manager edits: only the global config and projects the server reports are. Nothing was changed."
 const MOVED = (spec: string) => `${spec} is no longer in the config as shown. It changed outside this window; the list now shows the current config.`
 
 export class Manager {
@@ -144,9 +145,18 @@ export class Manager {
     return this.isGlobal(dirname(file)) ? "" : dirname(file)
   }
 
-  /** The directory to read and edit for an entry key. A key outside any config simply finds no entry there. */
-  private dirOf(key: string): string {
-    return dirname(fileOf(key))
+  /**
+   * The directory to read and edit for an entry key, or undefined when the key names a file this manager does not edit.
+   * A key is `<file>#<index>`; `<file>` must be `opencode.json` or `opencode.jsonc` in the global config directory or in
+   * a project the server reports, so a key can never point the manager at another file on disk.
+   */
+  private async dirOf(key: string): Promise<string | undefined> {
+    const file = fileOf(key)
+    const name = process.platform === "win32" ? basename(file).toLowerCase() : basename(file)
+    if (!(FILE_NAMES as readonly string[]).includes(name)) return undefined
+    const dir = dirname(file)
+    if (this.isGlobal(dir)) return dir
+    return (await this.projectDirs()).some((project) => comparable(project) === comparable(dir)) ? dir : undefined
   }
 
   private touch(entry: { spec: string; file: string }): void {
@@ -389,7 +399,8 @@ export class Manager {
   /** `self` is set only after the owner confirmed removing the manager itself, with its recovery shown. */
   remove(key: string, spec: string, self = false): Promise<Mutation> {
     return this.exclusive(async () => {
-      const dir = this.dirOf(key)
+      const dir = await this.dirOf(key)
+      if (!dir) return this.result(false, OUTSIDE, SKIPPED)
       const set = await readConfig(dir)
       const entry = this.find(set, key, spec)
       if (!entry) return this.result(false, MOVED(spec), SKIPPED)
@@ -435,7 +446,8 @@ export class Manager {
   }
 
   private async changeVersion(key: string, spec: string, version: string): Promise<Mutation> {
-    const dir = this.dirOf(key)
+    const dir = await this.dirOf(key)
+    if (!dir) return this.result(false, OUTSIDE, SKIPPED)
     const set = await readConfig(dir)
     const entry = this.find(set, key, spec)
     if (!entry) return this.result(false, MOVED(spec), SKIPPED)
@@ -479,11 +491,13 @@ export class Manager {
       if (parseSpec(previous).kind !== parseSpec(spec).kind || (parseSpec(previous).kind === "npm" && parseSpec(previous).name !== parseSpec(spec).name)) {
         return this.result(false, `${previous} is not an earlier spec of ${spec}; nothing was reverted.`, SKIPPED)
       }
+      const dir = await this.dirOf(key)
+      if (!dir) return this.result(false, OUTSIDE, SKIPPED)
       const outcome = await editConfig((current) => {
         const now = this.find(current, key, spec)
         if (!now) return { refuse: `${spec} moved in the config meanwhile; nothing was reverted` }
         return [{ file: now.file, path: specPath(current, now), value: previous }]
-      }, this.dirOf(key))
+      }, dir)
       if (!outcome.ok) return this.result(false, outcome.error, { command: "skipped", config: "failed", runtime: "skipped" })
       const entry = outcome.set.entries.find((candidate) => `${candidate.file}#${candidate.index}` === key)
       if (entry) this.touch(entry)
@@ -503,7 +517,9 @@ export class Manager {
       const parsed = parseSpec(spec)
       if (parsed.pin === "exact" && parsed.kind === "npm") return this.changeVersion(key, spec, version)
       if (parsed.kind === "local") return this.result(false, "Local plugins are not updated by OpenCode.", { command: "skipped", config: "unchanged", runtime: "skipped" })
-      const set = await readConfig(this.dirOf(key))
+      const dir = await this.dirOf(key)
+      if (!dir) return this.result(false, OUTSIDE, SKIPPED)
+      const set = await readConfig(dir)
       const entry = this.find(set, key, spec)
       if (!entry) return this.result(false, MOVED(spec), SKIPPED)
       if (this.scopeOf(entry.file)) return this.result(false, "OpenCode's update route serves the global config. Choose a version for this project entry instead.", SKIPPED)
@@ -592,7 +608,8 @@ export class Manager {
    */
   setPolicy(key: string, spec: string, policy: VersionPolicy): Promise<Mutation> {
     return this.exclusive(async () => {
-      const dir = this.dirOf(key)
+      const dir = await this.dirOf(key)
+      if (!dir) return this.result(false, OUTSIDE, SKIPPED)
       const entry = this.find(await readConfig(dir), key, spec)
       if (!entry) return this.result(false, MOVED(spec), SKIPPED)
       const parsed = parseSpec(entry.spec)
@@ -652,7 +669,9 @@ export class Manager {
   /** What a policy would write and which version OpenCode is expected to run, without changing anything. */
   async previewPolicy(key: string, spec: string, policy: VersionPolicy): Promise<PolicyPreview> {
     const none = (error: string): PolicyPreview => ({ spec: "", policy, predicted: "", basis: "", error })
-    const entry = this.find(await readConfig(this.dirOf(key)), key, spec)
+    const dir = await this.dirOf(key)
+    if (!dir) return none(OUTSIDE)
+    const entry = this.find(await readConfig(dir), key, spec)
     if (!entry) return none(MOVED(spec))
     const parsed = parseSpec(entry.spec)
     if (parsed.kind !== "npm") return none("Only registry packages have a version policy.")
@@ -679,7 +698,9 @@ export class Manager {
   async setAutoUpdate(key: string, spec: string, enabled: boolean): Promise<Mutation> {
     const store = this.options.autoUpdate
     if (!store) return this.result(false, "Automatic updates by this manager are not available here.", SKIPPED)
-    const entry = this.find(await readConfig(this.dirOf(key)), key, spec)
+    const dir = await this.dirOf(key)
+    if (!dir) return this.result(false, OUTSIDE, SKIPPED)
+    const entry = this.find(await readConfig(dir), key, spec)
     if (!entry) return this.result(false, MOVED(spec), SKIPPED)
     if (policyOf(entry.spec)?.kind !== "installed" || this.scopeOf(entry.file)) {
       return this.result(false, "Only an unpinned (bare) entry in the global config can be updated by this manager.", SKIPPED)
@@ -726,7 +747,8 @@ export class Manager {
   }
 
   private async optionsContext(key: string, spec: string) {
-    const dir = this.dirOf(key)
+    const dir = await this.dirOf(key)
+    if (!dir) throw new Error(OUTSIDE)
     const set = await readConfig(dir)
     const entry = this.find(set, key, spec)
     if (!entry) return undefined
@@ -874,7 +896,9 @@ export class Manager {
   }
 
   private async settingsContext(key: string, spec: string) {
-    const set = await readConfig(this.dirOf(key))
+    const dir = await this.dirOf(key)
+    if (!dir) throw new Error(OUTSIDE)
+    const set = await readConfig(dir)
     const entry = this.find(set, key, spec)
     if (!entry) return undefined
     const found = await onDisk(entry.spec, entry.file, this.cache)

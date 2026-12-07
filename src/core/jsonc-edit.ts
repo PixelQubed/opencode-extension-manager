@@ -6,7 +6,7 @@
  * settings this manager does not know and values it never showed (credentials) stay exactly as they were.
  */
 import { applyEdits, findNodeAtLocation, modify, parse, parseTree, printParseErrorCode, type Node, type ParseError } from "jsonc-parser"
-import type { Json, JsonObject } from "./options"
+import { type Json, type JsonObject, sameJson } from "./options"
 
 export interface Change {
   readonly path: readonly string[]
@@ -15,7 +15,7 @@ export interface Change {
 }
 
 const isObject = (value: unknown): value is JsonObject => Boolean(value) && typeof value === "object" && !Array.isArray(value)
-const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b)
+const same = (a: Json | undefined, b: Json | undefined) => sameJson(a, b)
 
 /** Parses a settings file. An empty file is an empty object; anything but an object is an error. */
 export function parseJsonc(text: string): { value?: JsonObject; error: string } {

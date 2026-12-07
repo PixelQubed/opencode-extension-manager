@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { MASK, declaredSchema, defaults, hasPlaceholder, isSecret, mask, parseOptions, unmask, validate, type JsonSchema } from "../src/core/options"
+import { MASK, declaredSchema, defaults, hasPlaceholder, isSecret, mask, parseOptions, sameJson, unmask, validate, type JsonSchema } from "../src/core/options"
 import { isRange, maxSatisfying, policyOf, specFor } from "../src/core/spec"
 
 const schema: JsonSchema = {
@@ -121,5 +121,17 @@ describe("version policies", () => {
     expect(isRange("next")).toBe(false)
     expect(maxSatisfying(["1.2.0", "1.3.0", "2.0.0", "1.4.0-beta.1"], "^1.2.0")).toBe("1.3.0")
     expect(maxSatisfying(["1.0.0"], "^2.0.0")).toBe("")
+  })
+})
+
+describe("sameJson", () => {
+  test("ignores object key order and absent keys, not array order or types", () => {
+    expect(sameJson({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }, { b: { c: [1, { e: 3, d: 2 }] }, a: 1 })).toBe(true)
+    expect(sameJson({ a: 1, b: undefined }, { a: 1 })).toBe(true)
+    expect(sameJson([1, 2], [2, 1])).toBe(false)
+    expect(sameJson({ a: 1 }, { a: "1" })).toBe(false)
+    expect(sameJson({ a: null }, {})).toBe(false)
+    expect(sameJson([], {})).toBe(false)
+    expect(validate({ mode: { b: 2, a: 1 } }, { properties: { mode: { const: { a: 1, b: 2 } } } }).issues).toEqual([])
   })
 })

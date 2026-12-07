@@ -97,7 +97,8 @@ export function createModel(ctx: Context) {
           title: status.error,
           variant: "error",
           duration: 12_000,
-          actions: whenIdle ? undefined : [{ label: ctx.t("restart.whenIdle"), run: () => void restart(true, reason, server) }],
+          // A restart already waiting for idle needs no second "when idle".
+          actions: whenIdle || status.state === "waiting" ? undefined : [{ label: ctx.t("restart.whenIdle"), run: () => void restart(true, reason, server) }],
         })
       }
       else if (status.state === "waiting") ctx.toast.show({ title: ctx.plural("restart.waiting", status.running), variant: "default" })

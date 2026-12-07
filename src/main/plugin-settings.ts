@@ -8,12 +8,13 @@
  * - A package's own schema file is read inside the package directory only.
  */
 import { createHash } from "node:crypto"
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import { dirname, join, parse as parsePath } from "node:path"
 import { CONFIG_DIR_SCOPE, type Descriptor, type FileTarget, type SchemaRef, applyOverrides, covers, parseDescriptor } from "../core/descriptor"
 import type { Fetch } from "../core/http"
 import type { JsonSchema } from "../core/options"
 import { BUNDLED } from "../descriptors"
+import { replaceFile } from "./cache-file"
 import { type PackageOnDisk, readInside } from "./packages"
 
 export const MAX_SCHEMA_BYTES = 512 * 1024
@@ -76,10 +77,8 @@ export class SchemaStore {
     const actual = sha256(bytes)
     if (actual !== expected) throw new Error(`the published schema changed since it was verified (SHA-256 ${actual.slice(0, 12)}…), so it is not used`)
     const schema = this.keep(expected, bytes)
-    await mkdir(this.deps.dir, { recursive: true })
-    const tmp = `${file}.${process.pid}.tmp`
-    await writeFile(tmp, bytes)
-    await rename(tmp, file)
+    // Two windows can ask for the same schema at once; each write has its own temporary file.
+    await replaceFile(file, bytes)
     return schema
   }
 

@@ -86,6 +86,11 @@ export class Restart {
     const blocked = await this.blocker()
     if (!blocked.reason) return this.relaunch(reason, server)
     if (!whenIdle) {
+      // A restart already waiting for idle keeps waiting: refusing "now" must not cancel it. The refusal is reported
+      // to the caller only, so the waiting status itself carries no error.
+      if (this.current.state === "waiting") {
+        return { ...this.current, running: blocked.running, error: `Not restarted now: ${blocked.reason}. The restart you asked for still waits until nothing is running.` }
+      }
       this.set({ ...IDLE, running: blocked.running, reason, server, error: `Not restarted: ${blocked.reason}.` })
       return this.current
     }

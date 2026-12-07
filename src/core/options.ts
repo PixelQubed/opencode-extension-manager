@@ -62,6 +62,23 @@ const KNOWN = new Set([
   "oneOf", "anyOf", "allowTrailingCommas", "markdownDescription",
 ])
 
+/**
+ * Whether two JSON values are equal. Object keys may be in any order, and a key holding `undefined` counts as absent,
+ * as it would once written; array order counts. Comparing serialised text instead made a reordered object unequal.
+ */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => sameJson(item, b[index]))
+  }
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = (value: Record<string, unknown>) => Object.keys(value).filter((key) => value[key] !== undefined)
+  const own = keys(left)
+  return own.length === keys(right).length && own.every((key) => right[key] !== undefined && sameJson(left[key], right[key]))
+}
+
 const kindOf = (value: Json): string =>
   value === null ? "null" : Array.isArray(value) ? "array" : typeof value === "number" ? (Number.isInteger(value) ? "integer" : "number") : typeof value
 
@@ -95,8 +112,8 @@ function check(value: Json, schema: JsonSchema, path: string, issues: Issue[], u
       return
     }
   }
-  if (schema.const !== undefined && JSON.stringify(schema.const) !== JSON.stringify(value)) issues.push({ path, message: `must be ${JSON.stringify(schema.const)}` })
-  if (schema.enum && !schema.enum.some((option) => JSON.stringify(option) === JSON.stringify(value))) {
+  if (schema.const !== undefined && !sameJson(schema.const, value)) issues.push({ path, message: `must be ${JSON.stringify(schema.const)}` })
+  if (schema.enum && !schema.enum.some((option) => sameJson(option, value))) {
     issues.push({ path, message: `must be one of ${schema.enum.map((option) => JSON.stringify(option)).join(", ")}` })
   }
   if (typeof value === "number") {

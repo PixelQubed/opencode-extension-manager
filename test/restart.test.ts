@@ -66,6 +66,18 @@ describe("restart", () => {
     expect(second.relaunched).toHaveLength(0)
   })
 
+  test("a refused restart now leaves a restart that waits for idle waiting", async () => {
+    const { restart, relaunched } = harness([["s1"], ["s1"], ["s1"], [], []])
+    expect((await restart.request("after update", true)).state).toBe("waiting")
+    const refused = await restart.request("owner", false)
+    expect(refused.state).toBe("waiting")
+    expect(refused.error).toContain("still waits")
+    // The stored status carries no error: the refusal was this caller's answer only.
+    expect(restart.status).toMatchObject({ state: "waiting", reason: "after update", error: "" })
+    await until(() => relaunched.length > 0)
+    expect(relaunched).toHaveLength(1)
+  })
+
   test("the server restarts only when asked, before the relaunch; a failed server restart stops there", async () => {
     const plain = harness([[]])
     await plain.restart.request("owner", false)

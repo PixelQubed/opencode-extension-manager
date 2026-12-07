@@ -435,6 +435,7 @@ describe("status and scope", () => {
     await mkdir(project)
     await writeFile(join(project, "opencode.json"), JSON.stringify({ plugins: ["opencode-p@1.0.0"] }))
     await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0"] }))
+    runtime.projectList = [project]
     const state = await manager.state(project)
     expect(state.scope).toBe(project)
     const entry = state.entries.find((candidate) => candidate.spec === "opencode-p@1.0.0")!
@@ -445,6 +446,38 @@ describe("status and scope", () => {
     expect(cli.calls).toEqual([])
     expect(JSON.parse(await readFile(join(project, "opencode.json"), "utf8")).plugins).toEqual([])
     expect(await plugins()).toEqual(["opencode-a@1.0.0"])
+  })
+
+  test("a key naming a file outside the global config and reported projects is refused without reading or writing", async () => {
+    const elsewhere = join(dir, "elsewhere")
+    await mkdir(elsewhere)
+    const foreign = join(elsewhere, "opencode.json")
+    const text = JSON.stringify({ plugins: [{ package: "opencode-x@1.0.0", options: { apiKey: "secret" } }] })
+    await writeFile(foreign, text)
+    await writeFile(configPath(), JSON.stringify({ plugins: ["opencode-a@1.0.0"] }))
+    const key = `${foreign}#0`
+    for (const outcome of [
+      await manager.remove(key, "opencode-x@1.0.0"),
+      await manager.setVersion(key, "opencode-x@1.0.0", "1.1.0"),
+      await manager.setPolicy(key, "opencode-x@1.0.0", { kind: "latest" }),
+      await manager.revert(key, "opencode-x@1.0.0", "opencode-x@1.1.0"),
+      await manager.update(key, "opencode-x", ""),
+      await manager.setAutoUpdate(key, "opencode-x@1.0.0", true),
+      await manager.setOptions(key, "opencode-x@1.0.0", {}, null),
+    ]) {
+      expect(outcome.ok).toBe(false)
+      expect(outcome.message).toContain("not in a configuration this manager edits")
+    }
+    await expect(manager.revealOptions(key, "opencode-x@1.0.0")).rejects.toThrow("not in a configuration this manager edits")
+    await expect(manager.optionsInfo(key, "opencode-x@1.0.0")).rejects.toThrow("not in a configuration this manager edits")
+    expect((await manager.previewPolicy(key, "opencode-x@1.0.0", { kind: "latest" })).error).toContain("not in a configuration")
+    // Another file name in the global folder is refused too.
+    expect((await manager.remove(`${join(dir, "other.json")}#0`, "opencode-a@1.0.0")).message).toContain("not in a configuration")
+    expect(await readFile(foreign, "utf8")).toBe(text)
+    expect(cli.calls).toEqual([])
+    // Once the server reports that folder as a project, its entries can be changed.
+    runtime.projectList = [elsewhere]
+    expect((await manager.remove(key, "opencode-x@1.0.0")).ok).toBe(true)
   })
 })
 
@@ -545,6 +578,18 @@ describe("plugin settings files", () => {
     expect((await manager.state()).entries[0]!.restartReason).toBe("")
   })
 
+  test("keys reordered in the JSON editor save the edit, not a refusal", async () => {
+    const key = await setup()
+    const base = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!.value
+    // Same values in another key order, with one setting added.
+    const saved = await manager.setSettings(key, pluginDir, "main", "", { legacy: 1, token: "«hidden»", debug: false, limits: { turns: 3 } }, base as never)
+    expect(saved).toMatchObject({ ok: true, stages: { config: "succeeded" } })
+    const text = await readFile(file(), "utf8")
+    expect(text).toContain("// owner's note")
+    expect(text).toContain('"token": "s3cr3t"')
+    expect(text).toContain('"turns": 3')
+  })
+
   test("restoring an earlier value from the history keeps the actual secret in the file", async () => {
     const key = await setup()
     const base = (await manager.settings(key, pluginDir)).files[0]!.scopes[0]!.value
@@ -641,7 +686,10 @@ describe("plugin settings files", () => {
     // Desktop's own OPENCODE_CONFIG_DIR is used only while the server cannot be asked, and said to be unconfirmed.
     runtime.configFolderList = undefined
     const desktop = new Manager({ configDir: extra, defaultConfigDir: dir, envConfigDir: extra, opencodeVersion: "2.4.5", cli: cli as never, runtime: runtime as never, catalogue: {} as never, ids: { get: () => ids, set: () => undefined }, cache })
-    const viaWindow = (await desktop.settings(key, pluginDir)).files[0]!
+    // With OPENCODE_CONFIG_DIR set, the entry lives in that folder's config, and that is the key the window holds.
+    await writeFile(join(extra, "opencode.json"), JSON.stringify({ plugins: [pluginDir] }))
+    const desktopKey = (await desktop.state()).entries.find((entry) => entry.spec === pluginDir)!.key
+    const viaWindow = (await desktop.settings(desktopKey, pluginDir)).files[0]!
     expect(viaWindow).toMatchObject({ folderNote: "window", configDir: extra })
     // A scope the plugin does not read is refused.
     runtime.configFolderList = [dir]

@@ -13,11 +13,12 @@
  * - The window receives a `data:` URL and never requests an image address itself.
  */
 import { createHash } from "node:crypto"
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join, posix } from "node:path"
 import type { Fetch } from "../core/http"
 import { limiter } from "../core/limit"
 import { isPackageName } from "../core/spec"
+import { replaceFile } from "./cache-file"
 
 export const MAX_ICON_BYTES = 256 * 1024
 const MISS_MS = 24 * 60 * 60 * 1000
@@ -95,10 +96,7 @@ export class Icons {
   }
 
   private async write(): Promise<void> {
-    await mkdir(this.deps.dir, { recursive: true })
-    const tmp = join(this.deps.dir, `index.${process.pid}.tmp`)
-    await writeFile(tmp, JSON.stringify(this.index ?? {}))
-    await rename(tmp, join(this.deps.dir, "index.json"))
+    await replaceFile(join(this.deps.dir, "index.json"), JSON.stringify(this.index ?? {}))
   }
 
   /** The icon as a `data:` URL, or "" when there is none, downloads are off, or anything about it is not right. */

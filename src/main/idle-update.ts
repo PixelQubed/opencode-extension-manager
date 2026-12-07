@@ -45,7 +45,15 @@ export class IdleUpdater {
   private plan(ms: number): void {
     if (this.stopped) return
     if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => void this.run().then((next) => this.plan(next)), ms)
+    // A pass that throws must not end the schedule: it is logged and tried again after the retry delay.
+    this.timer = setTimeout(() => {
+      void this.run()
+        .catch((error: unknown) => {
+          this.deps.log("error", "idle update pass failed", { error: error instanceof Error ? error.message : String(error) })
+          return this.deps.retryMs ?? 15 * 60_000
+        })
+        .then((next) => this.plan(next))
+    }, ms)
   }
 
   private async idle(): Promise<boolean> {
