@@ -239,6 +239,26 @@ function applyEditsTo(text: string, edits: readonly Edit[]): string {
   return next
 }
 
+/**
+ * Puts back files this edit wrote, newest first: the old text where a file existed, no file where it did not. A file
+ * whose text is no longer what this edit wrote was changed by something else meanwhile and is left as it is. Returns
+ * the paths that could not be put back.
+ */
+async function rollBack(written: readonly { file: ConfigFile; text: string }[]): Promise<string[]> {
+  const kept: string[] = []
+  for (const { file, text } of [...written].reverse()) {
+    try {
+      const now = await readFileState(file.path)
+      if (!now.exists || now.text !== text) throw new Error("changed meanwhile")
+      if (file.exists) await atomicWrite(now, file.text)
+      else await rm(await resolveTarget(file.path))
+    } catch {
+      kept.push(file.path)
+    }
+  }
+  return kept
+}
+
 /** Runs one plan against the newest files, writes each touched file atomically, then re-reads. */
 export function editConfig(plan: Plan, dir = configDir()): Promise<EditOutcome> {
   return serialise(async () => {
@@ -256,16 +276,34 @@ export function editConfig(plan: Plan, dir = configDir()): Promise<EditOutcome> 
     if (edits.length === 0) return { ok: true, error: "", changed: false, set }
     const byFile = new Map<string, Edit[]>()
     for (const edit of edits) byFile.set(edit.file, [...(byFile.get(edit.file) ?? []), edit])
+    // Every file's new text is computed before anything is written, so an edit that cannot be placed writes nothing.
+    const texts: { file: ConfigFile; text: string }[] = []
     try {
       for (const [path, fileEdits] of byFile) {
         const file = set.files.find((candidate) => candidate.path === path) ?? (await readFileState(path))
         const text = applyEditsTo(file.text, fileEdits)
-        if (text !== file.text) await atomicWrite(file, text)
+        if (text !== file.text) texts.push({ file, text })
       }
     } catch (error) {
+      return { ok: false, error: `writing the config failed: ${describe(error)}`, changed: false, set }
+    }
+    const written: { file: ConfigFile; text: string }[] = []
+    try {
+      for (const item of texts) {
+        await atomicWrite(item.file, item.text)
+        written.push(item)
+      }
+    } catch (error) {
+      const reason = error instanceof ConcurrentEditError ? error.message : `writing the config failed: ${describe(error)}`
+      // One change can span opencode.json and opencode.jsonc: a file already written is put back, so a change is never
+      // left half made. A file changed by something else since this write is left alone and named.
+      const kept = await rollBack(written)
       const after = await readConfig(dir)
-      const prefix = error instanceof ConcurrentEditError ? `${error.message}; nothing was written. Refresh and try again` : `writing the config failed: ${describe(error)}`
-      return { ok: false, error: prefix, changed: false, set: after }
+      if (kept.length > 0) {
+        return { ok: false, error: `${reason}. ${kept.join(" and ")} kept part of the change and could not be put back; check it before trying again`, changed: true, set: after }
+      }
+      const undone = written.length > 0 ? `; the part already written to ${written.map((item) => item.file.path).join(" and ")} was undone` : ""
+      return { ok: false, error: `${reason}${undone}; nothing was changed. Refresh and try again`, changed: false, set: after }
     }
     const after = await readConfig(dir)
     const broken2 = after.files.find((file) => file.parseError)

@@ -4,10 +4,12 @@
  * Adapted from meiyx7/opencode-plugin-hub (src/gui/cli.ts, MIT):
  * - argument arrays only, never a shell string;
  * - exit code 0 is not enough: "is not configured" and similar sentences are failures;
- * - a deadline kills the child and is reported as a timeout, never as success;
+ * - a deadline stops the child and everything it started (the package manager `plugin add` runs), and is reported
+ *   as a timeout, never as success;
  * - output is kept, trimmed, so the page can show the CLI's own words.
  */
-import { spawn } from "node:child_process"
+import { type ChildProcess, spawn } from "node:child_process"
+import { join } from "node:path"
 
 export interface CliResult {
   readonly ok: boolean
@@ -48,6 +50,34 @@ export function classify(result: CliResult): CliStatus {
   return "unknown"
 }
 
+/**
+ * Stops a child and every process it started. Killing only the child would leave `opencode plugin add`'s package
+ * manager running after the timeout was reported, still able to change the cache and the config.
+ * - Windows: `taskkill /T /F` on the child's process tree, from System32 so no other `taskkill` is picked up.
+ * - Elsewhere: the child leads its own process group (it is spawned detached), and the whole group is signalled.
+ */
+export function killTree(child: ChildProcess, platform: NodeJS.Platform = process.platform): void {
+  const pid = child.pid
+  if (pid === undefined) {
+    child.kill()
+    return
+  }
+  if (platform === "win32") {
+    const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe")
+    const killer = spawn(taskkill, ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
+    killer.on("error", () => child.kill())
+    killer.on("exit", (code) => {
+      if (code !== 0) child.kill()
+    })
+    return
+  }
+  try {
+    process.kill(-pid, "SIGTERM")
+  } catch {
+    child.kill()
+  }
+}
+
 export class Cli {
   constructor(
     private readonly command: readonly string[],
@@ -84,14 +114,15 @@ export class Cli {
       }
       let child: ReturnType<typeof spawn>
       try {
-        child = spawn(bin!, [...prefix, ...args], { cwd, env: this.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
+        // Detached outside Windows, so the child leads a process group that a timeout can stop as a whole.
+        child = spawn(bin!, [...prefix, ...args], { cwd, env: this.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" })
       } catch (error) {
         finish(-1, String(error))
         return
       }
       const timer = setTimeout(() => {
         timedOut = true
-        child.kill()
+        killTree(child)
         setTimeout(() => finish(-1), 3_000)
       }, timeoutMs)
       const append = (chunk: unknown) => {

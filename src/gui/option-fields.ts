@@ -1,9 +1,10 @@
 /**
  * The pure parts of the options form: which control a schema gets, and reading and writing a value by path.
  */
-import type { Json, JsonObject, JsonSchema } from "../core/options"
+import { type Json, type JsonObject, type JsonSchema, sameJson } from "../core/options"
 
-export const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b)
+/** Equal values, whatever order their keys are in: reordering keys alone is not a change. */
+export const same = (a: Json | undefined, b: Json | undefined) => sameJson(a, b)
 
 /** A JSON Pointer for a path of property names, as validation issues name them. */
 export const pointer = (path: readonly string[]) => (path.length ? "/" + path.map((key) => key.replace(/~/g, "~0").replace(/\//g, "~1")).join("/") : "/")

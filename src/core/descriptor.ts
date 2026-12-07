@@ -19,7 +19,7 @@
  * `opencode.configuration` in its package.json (a proposed convention); it then applies to that package's own
  * version and may not name remote schemas.
  */
-import type { Json, JsonSchema } from "./options"
+import { type Json, type JsonSchema, sameJson } from "./options"
 import { satisfies } from "./spec"
 
 export const DESCRIPTOR_FORMAT = 1
@@ -337,7 +337,7 @@ export function combineLayers(base: Json | undefined, over: Json | undefined, ta
   const rule = target.combine[path]
   if (rule === "union" && Array.isArray(base) && Array.isArray(over)) {
     const out = [...base]
-    for (const item of over) if (!out.some((existing) => JSON.stringify(existing) === JSON.stringify(item))) out.push(item)
+    for (const item of over) if (!out.some((existing) => sameJson(existing, item))) out.push(item)
     return out
   }
   if (rule !== "replace" && record(base) && record(over)) {

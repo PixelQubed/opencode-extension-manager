@@ -78,7 +78,9 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     that spec (read from its package cache, never run) and the version the server reports loaded, and names
     a restart when a newer copy is installed than the one loaded.
 15. **Scope.** The global config is always shown; a project the server knows can be added. Project entries are
-    edited in the project's own `opencode.json(c)`; install and enable/disable write the global config only.
+    edited in the project's own `opencode.json(c)`; install and enable/disable write the global config only. An
+    entry is addressed as `<file>#<index>`, and main accepts only `opencode.json(c)` in the global config folder or
+    in a project the server reports, so a window can never point it at another file.
 16. **An own Settings page in the native style, not a native tab.** The 2.4.x `SettingsPage` registry accepts a
     page of its own, or an entry in `general` or `servers`; it has no place in Settings › Extensions › Plugins, and
     the host offers no supported way to add to that tab. Patching the host or its DOM was ruled out, so the owner

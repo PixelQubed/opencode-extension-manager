@@ -3,6 +3,33 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## 1.1.2
+
+Reliability fixes from a code audit, on top of 1.1.1.
+
+### Fixed
+
+- **The catalogue cache no longer damages itself.** Every cached answer rewrote the cache file through one shared
+  temporary file, and answers arriving together (list rows ask four at a time) interleaved those writes; a damaged
+  file read as an empty cache. Writes now run one at a time, fold a burst into one more write of the newest answers,
+  and each uses a temporary file of its own. Published schemas and the icon index are written the same way, and a
+  rename Windows briefly refuses is retried.
+- **Refusing "Restart now" no longer cancels a restart that waits for idle.** The refusal is reported, and the waiting
+  restart still happens once nothing runs.
+- **Entry changes reach only the configs the manager shows.** A change names its entry by `<file>#<index>`; the file
+  must now be `opencode.json` or `opencode.jsonc` in the global config folder or in a project the server reports.
+  Before, any such path was read and edited, and "Show hidden values" returned its options.
+- **A change spanning `opencode.json` and `opencode.jsonc` is never left half made.** Enabling a plugin can remove a
+  rule from one file and add one to the other; when the second write fails, the first is put back (a file it created
+  is removed), and a file changed by something else meanwhile is named instead of being said to be untouched.
+- **A CLI timeout stops what the CLI started.** `opencode plugin add` runs a package manager of its own; a timeout now
+  ends the whole process tree (`taskkill /T` on Windows, the process group elsewhere), so nothing keeps installing after
+  the timeout is reported.
+- **Settings saved after reordering keys in the JSON editor are no longer refused** as "could not be applied exactly".
+  JSON values are compared whatever order their keys are in, also for `const`, `enum` and the editors' change checks.
+- **Idle updates keep their schedule after a pass fails.** An unexpected error ended them until Desktop restarted; it is
+  now logged and the pass is tried again 15 minutes later.
+
 ## 1.1.1
 
 Wide-mode compatibility, on top of 1.1.0.

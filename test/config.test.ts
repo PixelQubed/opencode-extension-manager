@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { ConcurrentEditError, atomicWrite, editConfig, readConfig, readFileState, specPath, targetFile } from "../src/main/config"
@@ -90,5 +90,30 @@ describe("config", () => {
     await writeFile(path, '{ "plugins": ["someone-else"] }')
     await expect(atomicWrite(state, '{ "plugins": ["mine"] }')).rejects.toBeInstanceOf(ConcurrentEditError)
     expect(await readFile(path, "utf8")).toBe('{ "plugins": ["someone-else"] }')
+  })
+  test("a change spanning both files is undone in the first when the second cannot be written", async () => {
+    const json = join(dir, "opencode.json")
+    const original = `{ "plugins": ["-acme"] }\n`
+    await writeFile(json, original)
+    // opencode.jsonc is a directory, so writing it fails after opencode.json was written.
+    await mkdir(join(dir, "opencode.jsonc"))
+    const outcome = await editConfig(() => [
+      { file: json, path: ["plugins", 0], value: undefined },
+      { file: join(dir, "opencode.jsonc"), path: ["plugins"], value: ["acme"] },
+    ], dir)
+    expect(outcome.ok).toBe(false)
+    expect(outcome.changed).toBe(false)
+    expect(outcome.error).toContain("was undone")
+    expect(await readFile(json, "utf8")).toBe(original)
+  })
+
+  test("a file the failed change created is removed again", async () => {
+    await mkdir(join(dir, "opencode.jsonc"))
+    const outcome = await editConfig(() => [
+      { file: join(dir, "opencode.json"), path: ["plugins"], value: ["-acme"] },
+      { file: join(dir, "opencode.jsonc"), path: ["plugins"], value: ["acme"] },
+    ], dir)
+    expect(outcome.ok).toBe(false)
+    await expect(stat(join(dir, "opencode.json"))).rejects.toThrow()
   })
 })

@@ -7,18 +7,18 @@
  * Windows re-read the state on `changed`, at most every 400 ms, so no manual refresh is needed.
  */
 import { type FSWatcher, watch } from "node:fs"
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { MainContext } from "@opencode/plugin/gui/main"
 import { Schema } from "effect"
-import { Catalogue, type CacheRecord, type CacheStore } from "../core/catalogue"
+import { Catalogue } from "../core/catalogue"
 import { NPM_REGISTRY, NpmClient } from "../core/npm"
 import { OpenDockClient, readAvatar } from "../core/opendock"
 import { isPackageName } from "../core/spec"
 import { type SourceConfig, addSource, pinGitSpec, removeSource, resolveCommit, updateSource, withBuiltins } from "../core/sources"
 import type { SearchInput, SourceEdited } from "../types"
 import { Manager as ManagerIpc } from "../contract"
+import { fileStore } from "./cache-file"
 import { Intelligence } from "./intelligence"
 import { guardedFetch } from "./guarded-fetch"
 import { Cli } from "./cli"
@@ -34,26 +34,6 @@ import { Runtime } from "./runtime"
 function cacheDir(): string {
   const xdg = process.env.XDG_CACHE_HOME
   return join(xdg ? xdg : join(homedir(), ".cache"), "opencode", "extension-manager")
-}
-
-/** The catalogue cache as one JSON file, written atomically; a damaged file reads as empty. */
-function fileStore(path: string): CacheStore {
-  return {
-    async load() {
-      try {
-        const parsed = JSON.parse(await readFile(path, "utf8")) as { v?: number; records?: Record<string, CacheRecord> }
-        return parsed.v === 1 && parsed.records ? parsed.records : {}
-      } catch {
-        return {}
-      }
-    },
-    async save(records) {
-      await mkdir(join(path, ".."), { recursive: true })
-      const tmp = `${path}.${process.pid}.tmp`
-      await writeFile(tmp, JSON.stringify({ v: 1, records }))
-      await rename(tmp, path)
-    },
-  }
 }
 
 /** Whether `opencode service status` names the server at `endpoint`; loopback names are treated as one host. */
