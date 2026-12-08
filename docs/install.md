@@ -9,6 +9,13 @@ after any change to that entry. The background server reloads plugins by itself;
 
 ## Install
 
+The examples below use 1.1.2, the version in this source tree, which npm and the releases page can lag behind. Check
+what is published, and use that number:
+
+```powershell
+npm view @pixelqubed/opencode-extension-manager version
+```
+
 ### A. From npm
 
 ```powershell
@@ -20,7 +27,8 @@ manager only changes when you change it (or when you switch on "Update when idle
 
 ### B. From a release tarball (standalone, no npm registry access needed for the manager itself)
 
-Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.sha256` beside it.
+Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.sha256` beside it, built by
+`scripts/pack.mjs`.
 
 1. Check the hash. The two values must match:
 
@@ -52,8 +60,13 @@ Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.s
 
 ### C. From a checkout
 
-Add the repository folder (`"file:///C:/path/to/opencode-extension-manager"`) to `plugins` and restart Desktop. The GUI
-bundle is tracked in Git, so no build is needed.
+Add the repository folder to `plugins` in the global `opencode.json` and restart Desktop:
+
+```json
+{ "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
+```
+
+The GUI bundle is tracked in Git, so no build is needed.
 
 ## Check that it works
 
@@ -83,8 +96,14 @@ its default. Rollback between 0.1.0 and 0.2.0-rc.1 was qualified, and so was upd
 ## Remove
 
 - **In the app.** On the manager's own row, **⋯ → Turn off or remove…** offers hiding the page, turning the plugin
-  off, or uninstalling. Each choice states the way back before it runs.
+  off, or uninstalling. Each choice names what stops working and the way back before it runs.
 - **By hand.** Delete the manager's line from `plugins` and restart Desktop.
+
+| Choice | Way back |
+| --- | --- |
+| Hide the Desktop page | Settings › Extensions › Plugins: switch `extension-manager` back on. |
+| Turn off the whole plugin (writes `"-extension-manager"` to the global config) | Delete that line from the global `opencode.json` (Settings › Extensions › Plugins › Manage in opencode.json) and save. |
+| Uninstall | `opencode plugin add <spec>`; for a local directory, add its `file:///…` line back to `plugins`. |
 
 Removing the entry does not delete:
 

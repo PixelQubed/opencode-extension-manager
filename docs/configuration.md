@@ -5,6 +5,17 @@ file of their own. Some take environment variables, keep settings in their own i
 **Plugin manager → ⋯ → Settings…** shows what is known about a plugin and offers a form only where the source is
 known.
 
+## The manager's own options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `registry` | `https://registry.npmjs.org` | Public HTTPS npm registry used for search, details and READMEs. Private, loopback and plain HTTP registries are not supported. |
+| `catalogueHours` | `6` | How long a catalogue or source answer is reused before it is read again (1–72). Refresh always reads again. |
+| `icons` | `true` | Show plugin icons: the image a plugin declares in its own package, otherwise the GitHub avatar OpenDock shows for its owner (read again daily, so a changed avatar follows). Off shows category glyphs only and makes no image requests. |
+| `idleUpdates` | `true` | Let plugins whose "Update when idle" switch is on update while no session runs. Off pauses every such update. |
+
+Edit them in **Plugin manager → ⋯ → Settings…** on the manager's own row. Changes apply at once, without a restart.
+
 ## Where the manager learns a plugin's settings
 
 In order of preference:

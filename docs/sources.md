@@ -11,6 +11,13 @@ Discover searches **sources**. Open **Sources…** under Discover to see them, a
 
 **All sources** searches every enabled source and merges the results (see [Merging](#merging)).
 
+## Built-in sources
+
+| Source | Used for | Notes |
+| --- | --- | --- |
+| OpenDock MCP (`https://www.opendock.net/api/mcp`) | Default search, categories, health, compatibility | Uses the documented `search_plugins`, `get_plugin` and `list_categories` tools. The obsolete `plugins-index.json` endpoint is not used. |
+| npm registry | npm search, versions, manifests, READMEs | Compatibility comes from each package's manifest: a dependency on `@opencode/plugin` means V2, `@opencode-ai/plugin` means V1, and a `./gui-experimental` export means it has a Desktop GUI. |
+
 ## What adding a source does, and does not do
 
 Adding a source **only reads a list**:
@@ -88,9 +95,12 @@ If one source fails, the others still answer. The footer names the source that f
 
 ## Caching and errors
 
+- Answers are cached in memory and in `<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`.
 - A listing is served from cache for 6 hours (the manager's `catalogueHours` option, 1–72).
 - **Refresh** (or the refresh button on a source) reads it again.
 - When a read fails, a cached listing up to a week old is served and marked stale, with the reason.
+- If OpenDock cannot be reached and nothing is cached, npm search answers instead, marked as a fallback.
+- The provenance line under the results shows whether an answer is fresh, stale or a fallback.
 - Each source keeps its own error. Errors name the cause:
   - offline or no answer;
   - timeout;
