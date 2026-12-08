@@ -1,5 +1,7 @@
 # OpenCode Extension Manager
 
+[![Buy me a brew](https://img.shields.io/badge/Buy%20me%20a%20brew-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/pixelqubed)
+
 A plugin manager for **OpenCode V2 Desktop** (2.4.4 or later; qualified on 2.4.5). It adds a **Plugin manager** page to
 Settings where you find, install, update and configure OpenCode plugins, and where nothing changes until you confirm it.
 
@@ -224,6 +226,13 @@ OpenCode 2.4.4 and 2.4.5 servers and Desktops, and the [release roadmap](docs/re
 - Installing from Git accepts GitHub and GitLab only, and is qualified with a public GitHub repository pinned to a
   commit. Private repositories depend on your Git credentials and are not tested.
 - Screen-reader speech has not been tested.
+
+## Support
+
+If you've found this project useful and fancy buying me a brew, you can support my work on Ko-fi. Contributions are
+always appreciated, but never expected. ☕
+
+[Buy me a brew](https://ko-fi.com/pixelqubed)
 
 ## Licence
 
