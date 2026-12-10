@@ -30,6 +30,7 @@
         "src/main/",
         "src/main.ts",
         "dist/",
+        "package.json",
         "package-lock.json",
         "bun.lock",
         "vite.config.ts",
