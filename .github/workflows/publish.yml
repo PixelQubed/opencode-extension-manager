@@ -1,158 +1,416 @@
-name: Publish to npm
-
-# Two jobs. "qualify" installs from the lockfile, checks, builds, packs and verifies the tarball on Linux, with no
-# publishing rights. "publish" runs only when asked, only on main, in the npm-publish environment, and is the only
-# job that can mint an OIDC token. It never checks out or runs repository code: it publishes the exact tarball the
-# qualify job verified, after checking its SHA-256.
+name: Managed npm release
 
 on:
+  push:
+    branches: [main, master]
   workflow_dispatch:
     inputs:
-      publish:
-        description: Publish the verified tarball to npm (main only). Leave off to qualify without publishing.
-        type: boolean
-        default: false
-      sha256:
-        description: Optional. The approved tarball's SHA-256; the run fails if the Linux pack differs.
+      operation:
+        description: Release operation
+        required: true
+        type: choice
+        default: plan
+        options: [plan, release, rollback]
+      channel:
+        description: Candidate channel
+        required: true
+        type: choice
+        default: latest
+        options: [latest, beta, dev]
+      rollback_version:
+        description: Exact defective stable version for rollback
         type: string
-        default: ''
 
-permissions:
-  contents: read
+permissions: {}
 
+# Each enrolled repository owns one package. All channel writers share this group.
 concurrency:
-  group: npm-publish-${{ github.ref }}
+  group: npm-release-${{ github.repository }}
   cancel-in-progress: false
 
 env:
-  NPM_VERSION: 11.21.3
-  BUN_VERSION: 1.3.14
+  NODE_VERSION: '24.24.0'
+  BUN_VERSION: '1.3.14'
+  RELEASE_ENABLED: ${{ vars.NPM_RELEASE_ENABLED }}
+  RELEASE_REF_PROTECTED: ${{ github.ref_protected }}
+  RELEASE_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
 
 jobs:
-  qualify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  plan:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'plan') ||
+      (github.ref_protected && github.ref_name == github.event.repository.default_branch &&
+       (github.event_name == 'push' || inputs.operation == 'release'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
     outputs:
-      tarball: ${{ steps.verify.outputs.tarball }}
-      sha256: ${{ steps.verify.outputs.sha256 }}
-      tag: ${{ steps.verify.outputs.tag }}
-      version: ${{ steps.verify.outputs.version }}
-
+      eligible: ${{ steps.seal.outputs.eligible }}
+      allowed: ${{ steps.seal.outputs.allowed }}
+      has_hosts: ${{ steps.seal.outputs.has_hosts }}
+      matrix: ${{ steps.seal.outputs.matrix }}
+      plan_sha256: ${{ steps.seal.outputs.plan_sha256 }}
+      artifact_id: ${{ steps.plan_artifact.outputs.artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+          fetch-depth: 0
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+      - name: Install locked version-planner dependencies
+        run: npm ci --ignore-scripts --legacy-peer-deps --prefix .github/npm-release
+      - name: Calculate the candidate without publishing
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel || 'latest' }}
+          RELEASE_PLAN: ${{ runner.temp }}/npm-release-plan.json
+        run: node .github/npm-release/plan.mjs
+      - name: Seal and validate the plan
+        id: seal
+        env:
+          RELEASE_PLAN: ${{ runner.temp }}/npm-release-plan.json
+        run: node .github/npm-release/release.mjs seal-plan
+      - name: Retain the eligible plan
+        id: plan_artifact
+        if: steps.seal.outputs.eligible == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/opencode-release-plan/plan.json
+          retention-days: 30
+          if-no-files-found: error
 
-      - name: Setup npm
-        run: npm install --global "npm@$NPM_VERSION"
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+  build:
+    needs: plan
+    if: needs.plan.outputs.eligible == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      pack_sha256: ${{ steps.build.outputs.pack_sha256 }}
+      artifact_id: ${{ steps.candidate.outputs.artifact-id }}
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Set up Bun for project checks
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
           no-cache: true
-
-      # Exactly the lockfile. No install scripts: esbuild and Rollup take their Linux binaries from the optional
-      # @esbuild/linux-x64 and @rollup/rollup-linux-x64-gnu packages the lockfile pins.
-      - name: Install dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      - name: Check the esbuild binary
-        run: |
-          node -e "const e=require('esbuild');e.transformSync('let a: number = 1',{loader:'ts'});console.log('esbuild',e.version,process.platform,process.arch)"
-
-      - name: Typecheck, test and build
-        run: bun run check
-
-      # The GUI bundle is committed and published as built; a Linux build must reproduce it byte for byte.
-      - name: Committed GUI bundle reproduced
-        run: git diff --exit-code --stat -- dist/
-
-      - name: Production dependency audit
-        run: npm audit --omit=dev --audit-level=low
-
-      - name: Pack
-        run: node scripts/pack.mjs HEAD
-
-      - name: Verify the tarball
-        id: verify
-        shell: bash
-        env:
-          EXPECTED_SHA256: ${{ inputs.sha256 }}
-        run: |
-          set -euo pipefail
-          TARBALL=$(ls release/*.tgz)
-          node scripts/verify-pack.mjs "$TARBALL" "$EXPECTED_SHA256" | tee "$RUNNER_TEMP/verify.txt"
-          SUMMARY=$(head -1 "$RUNNER_TEMP/verify.txt")
-          NAME=$(node -p "JSON.parse(process.argv[1]).name" "$SUMMARY")
-          VERSION=$(node -p "JSON.parse(process.argv[1]).version" "$SUMMARY")
-          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
-            echo "::error::$NAME@$VERSION is already on npm"
-            exit 1
-          fi
-          {
-            echo "tarball=$(basename "$TARBALL")"
-            echo "sha256=$(node -p "JSON.parse(process.argv[1]).sha256" "$SUMMARY")"
-            echo "tag=$(node -p "JSON.parse(process.argv[1]).tag" "$SUMMARY")"
-            echo "version=$VERSION"
-          } >> "$GITHUB_OUTPUT"
-          {
-            echo "### $NAME@$VERSION"
-            echo '```'
-            cat "$RUNNER_TEMP/verify.txt"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the tarball
-        uses: actions/upload-artifact@v7
+      - name: Download the immutable plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: npm-tarball
-          path: release/*.tgz
-          if-no-files-found: error
+          artifact-ids: ${{ needs.plan.outputs.artifact_id }}
+          path: ${{ runner.temp }}/opencode-release-plan
+          digest-mismatch: error
+      - name: Verify affected compatibility contracts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PLAN: ${{ runner.temp }}/opencode-release-plan/plan.json
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+        run: node .github/npm-release/compatibility.mjs
+      - name: Run locked checks and pack the exact release artifact
+        id: build
+        env:
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+        run: node .github/npm-release/release.mjs build
+      - name: Upload the sealed npm tarball and plan
+        id: candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/opencode-release-candidate/plan.json
+            ${{ runner.temp }}/opencode-release-candidate/package.tgz
+          compression-level: 0
           retention-days: 30
+          if-no-files-found: error
+
+  smoke_packed:
+    needs: [plan, build]
+    if: needs.plan.outputs.has_hosts == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Set up Bun for project checks
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - name: Download the immutable candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/opencode-release-candidate
+          digest-mismatch: error
+      - name: Prepare the unprivileged project smoke adapter
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify the packed package on the configured host
+        env:
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+          RELEASE_PACK_SHA256: ${{ needs.build.outputs.pack_sha256 }}
+          RELEASE_HOST_ID: ${{ matrix.id }}
+          RELEASE_HOST_VERSION: ${{ matrix.version }}
+          RELEASE_HOST_RUNNER: ${{ matrix.runner }}
+          RELEASE_SMOKE_STAGE: packed
+        run: node .github/npm-release/smoke.mjs
+      - name: Retain host qualification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-packed-smoke-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/opencode-release-smoke.json
+          retention-days: 30
+          if-no-files-found: ignore
 
   publish:
-    needs: qualify
-    if: inputs.publish && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: npm-publish
+    needs: [plan, build, smoke_packed]
+    if: needs.plan.outputs.allowed == 'true' && vars.NPM_RELEASE_ENABLED == 'true' && github.ref_protected && (github.event_name == 'push' || inputs.operation == 'release')
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: npm-publish
     permissions:
       contents: read
       id-token: write
-
     steps:
-      - name: Download the verified tarball
-        uses: actions/download-artifact@v8
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          name: npm-tarball
-          path: release
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/npm-release/policy.json
+            .github/npm-release/release.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-
-      # Trusted publishing needs npm 11.5.1 or later.
-      - name: Setup npm
-        run: npm install --global "npm@$NPM_VERSION"
-
-      - name: Publish
-        shell: bash
+      - name: Download the immutable candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/opencode-release-candidate
+          digest-mismatch: error
+      - name: Publish immutable candidate to next or reconcile the existing bytes
         env:
-          TARBALL: ${{ needs.qualify.outputs.tarball }}
-          SHA256: ${{ needs.qualify.outputs.sha256 }}
-          TAG: ${{ needs.qualify.outputs.tag }}
-        run: |
-          set -euo pipefail
-          echo "$SHA256  release/$TARBALL" | sha256sum --check
-          npm publish "./release/$TARBALL" --access public --tag "$TAG" --ignore-scripts
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+          RELEASE_PACK_SHA256: ${{ needs.build.outputs.pack_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/npm-release/release.mjs publish
+
+  smoke_published:
+    needs: [plan, build, publish]
+    if: needs.plan.outputs.has_hosts == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Set up Bun for project checks
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - name: Download the immutable candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/opencode-release-candidate
+          digest-mismatch: error
+      - name: Prepare the unprivileged project smoke adapter
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify the published package on the configured host
+        env:
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+          RELEASE_PACK_SHA256: ${{ needs.build.outputs.pack_sha256 }}
+          RELEASE_HOST_ID: ${{ matrix.id }}
+          RELEASE_HOST_VERSION: ${{ matrix.version }}
+          RELEASE_HOST_RUNNER: ${{ matrix.runner }}
+          RELEASE_SMOKE_STAGE: published
+        run: node .github/npm-release/smoke.mjs
+      - name: Retain host qualification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-published-smoke-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/opencode-release-smoke.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+  promote:
+    needs: [plan, build, smoke_published]
+    if: needs.plan.outputs.allowed == 'true' && vars.NPM_RELEASE_ENABLED == 'true' && github.ref_protected && (github.event_name == 'push' || inputs.operation == 'release')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/npm-release/policy.json
+            .github/npm-release/release.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Download the immutable candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/opencode-release-candidate
+          digest-mismatch: error
+      - name: Compare the channels and promote the exact verified version
+        env:
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+          RELEASE_PACK_SHA256: ${{ needs.build.outputs.pack_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/npm-release/release.mjs promote
+
+  finalise:
+    needs: [plan, build, promote]
+    if: needs.plan.outputs.allowed == 'true' && vars.NPM_RELEASE_ENABLED == 'true' && github.ref_protected && (github.event_name == 'push' || inputs.operation == 'release')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/npm-release/policy.json
+            .github/npm-release/release.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Download the immutable candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/opencode-release-candidate
+          digest-mismatch: error
+      - name: Record the Git tag and GitHub Release
+        env:
+          RELEASE_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+          RELEASE_PACK_SHA256: ${{ needs.build.outputs.pack_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/npm-release/release.mjs finalise
+
+  mark_rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback' && vars.NPM_RELEASE_ENABLED == 'true' && github.ref_protected && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/npm-release/policy.json
+            .github/npm-release/release.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Record the durable rollback marker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ROLLBACK_VERSION: ${{ inputs.rollback_version }}
+        run: node .github/npm-release/release.mjs mark-rollback
+
+  rollback:
+    needs: mark_rollback
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback' && vars.NPM_RELEASE_ENABLED == 'true' && github.ref_protected && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the released revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/npm-release/policy.json
+            .github/npm-release/release.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up the pinned Node and bundled npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Restore the previous verified stable channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ROLLBACK_VERSION: ${{ inputs.rollback_version }}
+        run: node .github/npm-release/release.mjs rollback
