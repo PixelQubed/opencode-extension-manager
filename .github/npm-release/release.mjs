@@ -360,7 +360,7 @@ export function verifyProvenance(report, candidate, artifact, policy) {
   need(Array.isArray(report?.verified) && !report.invalid?.length && !report.missing?.length,
     'Registry signatures or provenance audit did not pass');
   const pkg = report.verified.find(item => item.name === candidate.name && item.version === candidate.version);
-  const attest = pkg?.attestations?.bundles?.filter(entry => entry.predicateType === verifiedPredicate) ?? [];
+  const attest = pkg?.attestationBundles?.filter(entry => entry.predicateType === verifiedPredicate) ?? [];
   if (!attest.length) throw new MissingProvenanceError('A verified GitHub provenance attestation is required');
   need(attest.length === 1, 'Exactly one verified GitHub provenance attestation is required');
   const env = attest[0].bundle?.dsseEnvelope;
