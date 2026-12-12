@@ -8,7 +8,7 @@
 A plugin manager for **OpenCode V2 Desktop** (2.4.4 or later; qualified on 2.4.5). It adds a **Plugin manager** page to
 Settings where you find, install, update and configure plugins, and where nothing changes until you confirm it.
 
-- **Discover** plugins from OpenDock, npm and your own sources, including Git repositories pinned to a commit.
+- **Discover** plugins by searching the full OpenDock catalogue locally, npm or your own sources, including pinned Git repositories.
 - **Check first:** per-version compatibility, the README, and reports on conflicts, maintenance and alternatives.
 - **Install, update, remove, enable and disable**, each confirmed with the exact package and version.
 - **See what is really running:** each plugin's status and its configured, installed and loaded versions.
@@ -33,6 +33,8 @@ upgrade or remove it, see [Installation](https://github.com/PixelQubed/opencode-
 - **Tested on Windows only**, with 2.4.4 and 2.4.5; the 1.x interface was checked by hand rather than fully
   re-qualified. macOS, Linux and 2.4.6 or later are untested. OpenCode V1 is not supported.
 - **The Desktop plugin API is experimental**, so a newer OpenCode may change it.
+- **Discover** sends npm searches to the registry, including fallback searches if OpenDock is unavailable.
+  If npm omits a README, the manager can request the exact package version from jsDelivr.
 - **README images load from their own hosts**, which see your address.
 
 Details: [compatibility and known limitations](https://github.com/PixelQubed/opencode-extension-manager/blob/main/docs/compatibility.md)

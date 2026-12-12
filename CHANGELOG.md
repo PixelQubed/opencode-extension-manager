@@ -3,6 +3,11 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
+## Unreleased
+
+- Discover searches and filters the full ranked catalogue from OpenDock’s public API. Trending remains available separately.
+- Look up plugin details through the public API and try the exact npm version on jsDelivr when npm omits a README.
+
 ## 1.1.2
 
 Reliability fixes from a code audit, on top of 1.1.1.
