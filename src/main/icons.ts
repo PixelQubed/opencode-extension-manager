@@ -3,7 +3,7 @@
  *
  * - First, the file a published version names in `opencode.icon` (or the common top-level `icon` field), read from
  *   that exact version through jsDelivr's npm mirror. That is the plugin's own artwork.
- * - Otherwise the avatar OpenDock's page for the plugin shows, which is the GitHub avatar of its owner. It is read
+ * - Otherwise the avatar from OpenDock's public API, which is the GitHub avatar of its owner. It is read
  *   again once a day, so a changed GitHub avatar reaches the list the next day. No favicons, no README images.
  * - Every request uses the catalogue's network guard: HTTPS only, public addresses only, no redirects.
  * - An image must be a PNG, JPEG, GIF or WebP by its own bytes (not by its name or content type), at most 256 KiB.
@@ -16,13 +16,13 @@ import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join, posix } from "node:path"
 import type { Fetch } from "../core/http"
+import { NPM_CDN } from "../core/npm"
 import { limiter } from "../core/limit"
 import { isPackageName } from "../core/spec"
 import { replaceFile } from "./cache-file"
 
 export const MAX_ICON_BYTES = 256 * 1024
 const MISS_MS = 24 * 60 * 60 * 1000
-const CDN = "https://cdn.jsdelivr.net/npm"
 const AVATAR_MS = 24 * 60 * 60 * 1000
 const RETRY_MS = 60 * 60 * 1000
 /** Icon lookups running at once: a fast scroll asks for many, and OpenDock and GitHub are not ours to flood. */
@@ -169,7 +169,7 @@ export class Icons {
       await this.save()
       return this.read(cached.file, cached.type)
     }
-    const response = await this.deps.fetch(`${CDN}/${name}@${encodeURIComponent(declared.version)}/${path.split("/").map(encodeURIComponent).join("/")}`, {
+    const response = await this.deps.fetch(`${NPM_CDN}/${name}@${encodeURIComponent(declared.version)}/${path.split("/").map(encodeURIComponent).join("/")}`, {
       headers: { accept: "image/png,image/jpeg,image/gif,image/webp" },
       signal: AbortSignal.timeout(10_000),
     })

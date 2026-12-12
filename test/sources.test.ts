@@ -216,7 +216,7 @@ describe("editing the list", () => {
 })
 
 describe("searching sources", () => {
-  const opendock = { search: async () => ({ total: 1, items: [{ name: "opencode-a", title: "A", description: "", category: "", categoryLabel: "", health: "ok", generation: "v2", page: "", source: "opendock" }] }), categories: async () => [] }
+  const opendock = { catalogue: async () => ({ categories: [], plugins: [{ keywords: [], item: { name: "opencode-a", title: "A", description: "", category: "", categoryLabel: "", health: "ok", generation: "v2", page: "", source: "opendock" } }] }) }
   const npm = { search: async () => ({ total: 0, items: [] }), latestManifest: async () => ({ name: "x", version: "1.0.0", peerDependencies: { "@opencode-ai/plugin": "^2" } }) }
 
   test("all sources merge, and one failing source is named without hiding the others", async () => {

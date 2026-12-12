@@ -8,10 +8,11 @@
  */
 import type { CatalogueItem, VersionInfo } from "../types"
 import { type Manifest, fromManifest } from "./compat"
-import { type Fetch, SourceError, readJson, request } from "./http"
-import { compareVersions, parseVersion } from "./spec"
+import { type Fetch, SourceError, readJson, readLimitedText, request } from "./http"
+import { compareVersions, isExactVersion, isPackageName, parseVersion } from "./spec"
 
 export const NPM_REGISTRY = "https://registry.npmjs.org"
+export const NPM_CDN = "https://cdn.jsdelivr.net/npm"
 const SOURCE = "npm"
 const README_LIMIT = 40_000
 const PACKUMENT_LIMIT = 12 * 1024 * 1024
@@ -77,6 +78,14 @@ export class NpmClient {
     private readonly fetchImpl: Fetch = fetch,
     private registry = NPM_REGISTRY,
   ) {}
+
+  /** OpenDock v1 omits README text. Only look up public, exact releases on the same mirror as icons. */
+  async publishedReadme(name: string, version: string) {
+    if (this.registry !== NPM_REGISTRY || !isPackageName(name) || !isExactVersion(version)) return trimReadme("")
+    const url = `${NPM_CDN}/${name}@${encodeURIComponent(version)}/README.md`
+    const response = await request("jsDelivr", url, { timeoutMs: 5_000, redirect: "error", credentials: "omit" }, this.fetchImpl)
+    return trimReadme(await readLimitedText("jsDelivr", response, 512 * 1024))
+  }
 
   /** Points later requests at another registry; changed live from the manager's own options. */
   setRegistry(registry: string): void {

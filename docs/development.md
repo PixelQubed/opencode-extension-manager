@@ -11,7 +11,7 @@ npm install
 bun run check
 ```
 
-`check` runs `tsc --noEmit`, `bun test` (unit tests with a mock OpenDock MCP server, a fake CLI and a fake runtime
+`check` runs `tsc --noEmit`, `bun test` (unit tests with OpenDock public API fixtures, a fake CLI and a fake runtime
 on real temporary configs) and `vite build`, which writes `dist/gui-experimental.cjs`. Commit the rebuilt bundle
 together with any GUI change.
 

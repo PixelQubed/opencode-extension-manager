@@ -4,7 +4,7 @@ Discover searches **sources**. Open **Sources…** under Discover to see them, a
 
 | Kind | What it is | Added by |
 | --- | --- | --- |
-| OpenDock | The OpenDock catalogue, read through its MCP interface | Built in; can be disabled |
+| OpenDock | The full ranked catalogue from the public OpenDock API | Built in; can be disabled |
 | npm | npm registry search for OpenCode plugins | Built in; can be disabled |
 | Manifest | A JSON catalogue file at an `https://` address | You |
 | Git | A GitHub or GitLab repository | You |
@@ -15,8 +15,23 @@ Discover searches **sources**. Open **Sources…** under Discover to see them, a
 
 | Source | Used for | Notes |
 | --- | --- | --- |
-| OpenDock MCP (`https://www.opendock.net/api/mcp`) | Default search, categories, health, compatibility | Uses the documented `search_plugins`, `get_plugin` and `list_categories` tools. The obsolete `plugins-index.json` endpoint is not used. |
+| [OpenDock public API](https://www.opendock.net/market#public-api) | Ranked list, categories, compatibility and health | Discover reads `GET /api/v1/catalog?locale=en`. Details use `GET /api/v1/plugin?name=<encoded-package-name>`. Neither needs an API key. |
 | npm registry | npm search, versions, manifests, READMEs | Compatibility comes from each package's manifest: a dependency on `@opencode/plugin` means V2, `@opencode-ai/plugin` means V1, and a `./gui-experimental` export means it has a Desktop GUI. |
+
+### Searching OpenDock
+
+Discover downloads the compact list once and searches names, titles, descriptions and keywords locally. Each word
+must match. **Best match** keeps OpenDock’s ranking. You can filter by category or compatibility and sort the whole
+result by stars, monthly downloads or last update. Discover shows 50 entries at a time as you scroll.
+
+**Trending** also requests `GET /api/v1/search?sort=trending&limit=100`. Matching entries in that ranking come first.
+The remaining matches keep their catalogue order. If the ranking is unavailable the catalogue still works.
+
+Opening a plugin sends its package name to OpenDock and npm. A row can also request details when it has no fresh
+catalogue entry. The manager checks versions and reads the README from npm. If public npm metadata
+omits the README for an OpenDock plugin, the manager requests `README.md` from jsDelivr using the package name and
+exact latest npm version. Custom registries skip that fallback. The manager ignores installation commands supplied
+by the catalogue. npm search, including the fallback when OpenDock is unavailable, sends your query to the registry.
 
 ## What adding a source does, and does not do
 
@@ -95,7 +110,7 @@ If one source fails, the others still answer. The footer names the source that f
 
 ## Caching and errors
 
-- Answers are cached in memory and in `<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/catalogue.json`.
+- Answers are cached in memory and under `<XDG_CACHE_HOME or ~/.cache>/opencode/extension-manager/`. The full OpenDock list is in `opendock-v1.json` and other answers are in `catalogue.json`.
 - A listing is served from cache for 6 hours (the manager's `catalogueHours` option, 1–72).
 - **Refresh** (or the refresh button on a source) reads it again.
 - When a read fails, a cached listing up to a week old is served and marked stale, with the reason.
@@ -112,7 +127,7 @@ If one source fails, the others still answer. The footer names the source that f
 
 ## Provider interface (for contributors)
 
-A provider turns a source into catalogue items. All provider code is in `src/core/sources.ts` and `src/core/catalogue.ts`.
+A provider turns a source into catalogue items. The OpenDock client is in `src/core/opendock.ts`. Source handling and caching live in `src/core/sources.ts` and `src/core/catalogue.ts`.
 
 ```ts
 // src/core/sources.ts

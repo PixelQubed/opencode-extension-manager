@@ -34,63 +34,45 @@ const row = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-/** An OpenDock MCP server: answers initialize, then tools/call with the given structured results. */
-function openDock(tools: Record<string, (args: Record<string, unknown>) => unknown>, options: { sse?: boolean } = {}) {
-  return fakeFetch((_url, body) => {
-    if (!body?.id) return new Response(null, { status: 202 })
-    if (body.method === "initialize") return json({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-06-18" } }, { "mcp-session-id": "s1" })
-    const params = body.params as { name: string; arguments: Record<string, unknown> }
-    const tool = tools[params.name]
-    const result = tool
-      ? (() => {
-          try {
-            const value = tool(params.arguments)
-            return { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value }
-          } catch (error) {
-            return { content: [{ type: "text", text: (error as Error).message }], isError: true }
-          }
-        })()
-      : { content: [{ type: "text", text: "unknown tool" }], isError: true }
-    const message = { jsonrpc: "2.0", id: body.id, result }
-    if (options.sse) return new Response(`event: message\ndata: ${JSON.stringify(message)}\n\n`, { headers: { "content-type": "text/event-stream" } })
-    return json(message)
-  })
-}
+const snapshot = (plugins: unknown[]) => ({
+  api: 1, locale: "en", plugins,
+  categories: [{ id: "tools", name: "Tools & Commands", count: plugins.length }, { id: "other", name: "Other", count: 0 }],
+})
 
-describe("OpenDock client", () => {
-  test("initialises once, sends the session and rebuilds page links", async () => {
-    const server = openDock({ search_plugins: () => ({ total: 1, plugins: [row("@acme/opencode-x")] }) })
-    const client = new OpenDockClient(server.impl as never, "https://dock.test/mcp")
-    const first = await client.search({ query: "x", opencode: "v2" })
-    await client.search({ query: "y" })
-    expect(first.items[0]).toMatchObject({ name: "@acme/opencode-x", generation: "v2", desktop: true, health: "ok", category: "tools" })
-    expect(first.items[0]!.page).toBe("https://www.opendock.net/plugins/acme--opencode-x/")
-    const methods = server.calls.map((call) => call.body?.method)
-    expect(methods.filter((method) => method === "initialize")).toHaveLength(1)
-    const toolCall = server.calls.find((call) => call.body?.method === "tools/call")!
-    expect((toolCall.body!.params as { arguments: unknown }).arguments).toEqual({ limit: 50, query: "x", opencode: "v2" })
-  })
-
-  test("reads answers from an event stream", async () => {
-    const server = openDock({ list_categories: () => ({ categories: [{ id: "tools", name: "Tools", plugins: 3 }, { id: "empty", name: "Empty", plugins: 0 }] }) }, { sse: true })
-    const client = new OpenDockClient(server.impl as never, "https://dock.test/mcp")
-    expect(await client.categories()).toEqual([{ id: "tools", label: "Tools", count: 3 }])
-  })
-
-  test("a tool error is an error, never an empty result", async () => {
-    const server = openDock({
-      get_plugin: () => {
-        throw new Error("Plugin not found")
-      },
+describe("OpenDock public API", () => {
+  test("compact records use category labels and server order, dropping invalid and duplicate names", async () => {
+    const server = fakeFetch((url, body, init) => {
+      expect(url).toBe("https://www.opendock.net/api/v1/catalog?locale=en")
+      expect(init).toMatchObject({ method: "GET", redirect: "error", credentials: "omit" })
+      expect(body).toBeUndefined()
+      return json(snapshot([null, row("../bad"), row("@acme/opencode-x", { category: "tools" }), row("@ACME/opencode-x")]))
     })
-    const client = new OpenDockClient(server.impl as never, "https://dock.test/mcp")
-    await expect(client.plugin("nope")).rejects.toThrow("Plugin not found")
+    const result = await new OpenDockClient(server.impl).catalogue()
+    expect(result.categories).toEqual([{ id: "tools", label: "Tools & Commands", count: 4 }])
+    expect(result.plugins).toHaveLength(1)
+    expect(result.plugins[0]!.item).toMatchObject({ name: "@acme/opencode-x", generation: "v2", desktop: true, health: "ok",
+      categoryLabel: "Tools & Commands", page: "https://www.opendock.net/plugins/acme--opencode-x/" })
   })
 
-  test("HTTP failures name the source", async () => {
-    const down = fakeFetch(() => new Response("bad gateway", { status: 502 }))
-    const client = new OpenDockClient(down.impl as never, "https://dock.test/mcp")
-    await expect(client.search({})).rejects.toThrow("OpenDock answered HTTP 502.")
+  test("scoped details require a matching name and read health reasons without trusting install commands", async () => {
+    const server = fakeFetch(() => json({ api: 1, ...row("@acme/x"), healthReasons: ["Archived", null],
+      install: { command: "ignored" }, recentVersions: [null, { version: "2.0.0", published: "2026-12-10" }] }))
+    const client = new OpenDockClient(server.impl)
+    const plugin = await client.plugin("@acme/x")
+    expect(server.calls[0]!.url).toBe("https://www.opendock.net/api/v1/plugin?name=%40acme%2Fx")
+    expect(plugin).toMatchObject({ healthReasons: ["Archived"], recentVersions: [{ version: "2.0.0", published: "2026-12-10" }] })
+    expect(plugin).not.toHaveProperty("install")
+    await expect(client.plugin("other")).rejects.toThrow("no matching plugin")
+    await expect(client.plugin("../bad")).rejects.toThrow("Invalid npm")
+    expect(server.calls).toHaveLength(2)
+  })
+
+  test("bad replies are errors so a usable snapshot can survive a failed refresh", async () => {
+    for (const body of [null, { api: 2, plugins: [] }, { api: 1 }, snapshot([]), snapshot([{}, null])]) {
+      await expect(new OpenDockClient(async () => json(body)).catalogue()).rejects.toThrow("OpenDock")
+    }
+    await expect(new OpenDockClient(async () => json({}, { "content-length": "9000000" })).catalogue()).rejects.toThrow("KiB")
+    await expect(new OpenDockClient(async () => new Response("", { status: 502 })).catalogue()).rejects.toThrow("HTTP 502")
   })
 
   test("toItem rejects rows without a name", () => {
@@ -102,14 +84,10 @@ describe("OpenDock client", () => {
 class FakeDock {
   fail: Error | undefined
   searches = 0
-  async search() {
+  async catalogue() {
     this.searches++
     if (this.fail) throw this.fail
-    return { total: 1, items: [toItem(row("opencode-a"))!] }
-  }
-  async categories() {
-    if (this.fail) throw this.fail
-    return [{ id: "tools", label: "Tools", count: 1 }]
+    return { plugins: [{ item: toItem(row("opencode-a"))!, keywords: [] }], categories: [] }
   }
   async plugin(name: string) {
     if (this.fail) throw this.fail
@@ -191,6 +169,26 @@ describe("catalogue", () => {
     expect(detail).toMatchObject({ readme: "# A", license: "MIT", health: "ok", catalogue: true, error: "" })
   })
 
+  test("missing README text comes from the exact public npm release and never a private registry name", async () => {
+    const mirror = "https://cdn.jsdelivr.net/npm/@acme/x@1.2.3/README.md"
+    const server = fakeFetch((url) => url === mirror ? new Response("# Published") : json({ versions: { "1.2.3": {} } }))
+    const npm = new NpmClient(server.impl)
+    const catalogue = new Catalogue(new FakeDock() as never, npm, memoryStore())
+    expect((await catalogue.detail("@acme/x", "2.4.5")).readme).toBe("# Published")
+    expect(server.calls.at(-1)?.url).toBe(mirror)
+    await catalogue.detail("@acme/x", "2.4.5")
+    expect(server.calls).toHaveLength(2)
+    npm.setRegistry("https://private.test")
+    expect((await catalogue.detail("@private/x", "2.4.5")).readme).toBe("")
+    expect(server.calls).toHaveLength(3)
+  })
+
+  test("an unavailable README leaves full package details usable", async () => {
+    const server = fakeFetch((url) => url.startsWith("https://cdn.jsdelivr.net/") ? new Response(null, { status: 404 }) : json({ versions: { "1.0.0": {} } }))
+    const catalogue = new Catalogue(new FakeDock() as never, new NpmClient(server.impl), memoryStore())
+    expect(await catalogue.detail("example", "2.4.5")).toMatchObject({ latest: "1.0.0", readme: "", error: "" })
+  })
+
   test("details report an npm failure instead of an empty package", async () => {
     const catalogue = new Catalogue(new FakeDock() as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
     const detail = await catalogue.detail("missing-package", "2.4.4")
@@ -200,74 +198,77 @@ describe("catalogue", () => {
 })
 
 describe("catalogue paging", () => {
-  /** A dock with `perCategory` plugins in each of two categories; search returns the top 50 of the slice asked for. */
-  function pagedDock(perCategory: number) {
-    const requests: Record<string, unknown>[] = []
-    const all = ["agents", "tools"].flatMap((id) => Array.from({ length: perCategory }, (_, index) => ({ id, name: `opencode-${id}-${String(index).padStart(3, "0")}` })))
-    const dock = {
-      async search(args: Record<string, unknown>) {
-        requests.push(args)
-        const rows = all.filter((plugin) => !args.category || plugin.id === args.category)
-        const ordered = args.sort === "updated" ? [...rows].reverse() : rows
-        return { total: rows.length, items: ordered.slice(0, Number(args.limit)).map((plugin) => toItem(row(plugin.name, { category: { id: plugin.id, name: plugin.id } }))!) }
-      },
-      async categories() {
-        return [{ id: "tools", label: "tools", count: perCategory }, { id: "agents", label: "agents", count: perCategory + 1 }]
-      },
-      async plugin() {
-        throw new Error("unused")
-      },
-    }
-    return { dock, requests, total: all.length }
+  function pagedDock(count: number) {
+    const plugins = Array.from({ length: count }, (_, i) => row(`opencode-${i}`, {
+      category: "tools", stars: i, downloadsMonth: count - i, desktop: i % 2 === 0, opencode: i % 3 ? "both" : "v1",
+      updatedAt: i === 9 ? "2026-12-09" : "2025-01-01", keywords: i === 9 ? ["custom-tag"] : [],
+      avatar: "https://avatars.githubusercontent.com/u/42", archived: true,
+    }))
+    const server = fakeFetch((url) => url.includes("/search?") ? json({ api: 1, plugins: [plugins[15]] }) : json(snapshot(plugins)))
+    return { dock: new OpenDockClient(server.impl), calls: server.calls }
   }
 
-  test("OpenDock: a short result is one page and ends there", async () => {
-    const { dock } = pagedDock(10)
-    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
-    const first = await catalogue.search({ query: "", source: "opendock", category: "tools" }, "2.4.4")
-    expect(first.items).toHaveLength(10)
-    expect(first.hasMore).toBe(false)
+  test("one snapshot serves the whole ranking, local filters, row signals and avatars", async () => {
+    const { dock, calls } = pagedDock(160)
+    const catalogue = new Catalogue(dock, new NpmClient(npmRegistry().impl, "https://npm.test"), memoryStore())
+    const search = (extra = {}) => catalogue.search({ query: "", source: "opendock", ...extra }, "2.4.4")
+    const names: string[] = []
+    for (const offset of [0, 50, 100, 150]) {
+      const page = await search({ offset })
+      expect(page.total).toBe(160)
+      expect(page.hasMore).toBe(offset < 150)
+      names.push(...page.items.map((item) => item.name))
+    }
+    expect(names).toEqual(Array.from({ length: 160 }, (_, i) => `opencode-${i}`))
+    expect((await search({ category: "tools", generation: "v2" })).total).toBe(106)
+    expect((await search({ category: "other" })).total).toBe(0)
+    expect((await search({ generation: "desktop" })).total).toBe(80)
+    expect((await search({ query: "PLUGIN custom-TAG" })).total).toBe(1)
+    expect((await search({ sort: "stars" })).items[0]!.name).toBe("opencode-159")
+    expect((await search({ sort: "updated" })).items[0]!.name).toBe("opencode-9")
+    expect((await search({ sort: "downloads" })).items[0]!.name).toBe("opencode-0")
+    expect((await search()).items[0]!.name).toBe("opencode-0")
+    expect(await catalogue.signals("opencode-9")).toMatchObject({ archived: true, published: "2026-12-09" })
+    expect(await catalogue.avatar("opencode-9")).toBe("https://avatars.githubusercontent.com/u/42?s=96")
+    expect(calls).toHaveLength(1)
+    const trends = await search({ sort: "trending" })
+    expect(trends.items[0]!.name).toBe("opencode-15")
+    expect(trends.total).toBe(160)
+    expect(calls).toHaveLength(2)
   })
 
-  test("OpenDock: later pages come from per-category slices, in a stable order, without repeats", async () => {
-    const { dock, requests } = pagedDock(80)
-    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
-    const first = await catalogue.search({ query: "", source: "opendock" }, "2.4.4")
-    expect(first.items).toHaveLength(50)
-    expect(first.total).toBe(160)
-    expect(first.hasMore).toBe(true)
-    // One request answered the first page; nothing deeper was asked for.
-    expect(requests).toHaveLength(1)
-
-    const names = first.items.map((item) => item.name)
-    let offset = names.length
-    for (let guard = 0; guard < 10; guard++) {
-      const next = await catalogue.search({ query: "", source: "opendock", offset }, "2.4.4")
-      names.push(...next.items.map((item) => item.name))
-      offset += next.items.length
-      if (!next.hasMore) break
-    }
-    expect(new Set(names).size).toBe(names.length)
-    // 160 plugins, 50 per slice and sort: the first pass over both categories plus the reversed `updated` sort reaches them all.
-    expect(names.length).toBe(160)
-    expect(names.slice(0, 50)).toEqual(first.items.map((item) => item.name))
+  test("a malformed refresh preserves the full snapshot and a failed trend request keeps every match", async () => {
+    let valid = true
+    const dock = new OpenDockClient(async () => json(valid ? snapshot([row("one"), row("two")]) : { api: 1 }))
+    const catalogue = new Catalogue(dock, new NpmClient(npmRegistry().impl), memoryStore())
+    const input = { query: "", source: "opendock" }
+    await catalogue.search(input, "")
+    valid = false
+    const stale = await catalogue.search({ ...input, refresh: true }, "")
+    expect(stale.provenance).toMatchObject({ stale: true, fallback: false })
+    expect(stale.total).toBe(2)
+    const trends = await catalogue.search({ ...input, sort: "trending" }, "")
+    expect(trends.provenance.error).toContain("Trending unavailable")
+    expect(trends.items.map((item) => item.name)).toEqual(["one", "two"])
   })
 
-  test("OpenDock: a slice that fails after the first page is an error the caller can retry", async () => {
-    const { dock } = pagedDock(80)
-    let fail = false
-    const original = dock.search.bind(dock)
-    dock.search = async (args) => {
-      if (fail && args.category) throw new Error("rate limited")
-      return original(args)
-    }
-    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
-    await catalogue.search({ query: "", source: "opendock" }, "2.4.4")
-    fail = true
-    await expect(catalogue.search({ query: "", source: "opendock", offset: 50 }, "2.4.4")).rejects.toThrow("rate limited")
-    fail = false
-    const retried = await catalogue.search({ query: "", source: "opendock", offset: 50 }, "2.4.4")
-    expect(retried.items.length).toBeGreaterThan(0)
+  test("the snapshot survives detail cache eviction and restart, refreshes and clears independently", async () => {
+    const { dock, calls } = pagedDock(7)
+    const snapshotStore = memoryStore()
+    const open = () => new Catalogue(dock, new NpmClient(npmRegistry().impl, "https://npm.test"), memoryStore(), { snapshotStore, maxEntries: 1 })
+    const catalogue = open()
+    const input = { query: "", source: "opendock" }
+    await catalogue.search(input, "")
+    await catalogue.signals("opencode-1")
+    await catalogue.signals("opencode-2")
+    const restarted = open()
+    expect((await restarted.search(input, "")).total).toBe(7)
+    expect(calls).toHaveLength(1)
+    await restarted.search({ ...input, refresh: true }, "")
+    expect(calls).toHaveLength(2)
+    await restarted.clear()
+    await open().search(input, "")
+    expect(calls).toHaveLength(3)
   })
 
   test("npm: pages through npm's ranking with `from`, 250 raw results at a time", async () => {
@@ -313,40 +314,6 @@ describe("catalogue paging", () => {
     expect(new Set(names).size).toBe(names.length)
     expect(second.items.length).toBeGreaterThan(0)
   })
-  test("OpenDock: a large category is cut by compatibility filter to reach more of it", async () => {
-    // 120 plugins in one category, 40 per generation; every sort order returns the same top 50, so only the
-    // generation filter can reach the rest.
-    const rows = Array.from({ length: 120 }, (_, index) => ({ id: "agents", name: `opencode-agent-${String(index).padStart(3, "0")}`, opencode: (["v1", "v2", "desktop"] as const)[index % 3] }))
-    const dock = {
-      async search(args: Record<string, unknown>) {
-        const matching = rows.filter((plugin) => (!args.category || plugin.id === args.category) && (!args.opencode || plugin.opencode === args.opencode))
-        return { total: matching.length, items: matching.slice(0, Number(args.limit)).map((plugin) => toItem(row(plugin.name, { category: { id: plugin.id, name: plugin.id }, opencode: plugin.opencode }))!) }
-      },
-      async categories() {
-        return [{ id: "agents", label: "agents", count: rows.length }]
-      },
-      async plugin() {
-        throw new Error("unused")
-      },
-    }
-    const catalogue = new Catalogue(dock as never, new NpmClient(npmRegistry().impl as never, "https://npm.test"), memoryStore())
-    const reach = async (generation?: "v2") => {
-      const names: string[] = []
-      let offset = 0
-      for (let guard = 0; guard < 10; guard++) {
-        const next = await catalogue.search({ query: "", source: "opendock", category: "agents", generation, offset }, "2.4.4")
-        names.push(...next.items.map((item) => item.name))
-        offset += next.items.length
-        if (!next.hasMore) break
-      }
-      return names
-    }
-    const all = await reach()
-    expect(new Set(all).size).toBe(all.length)
-    expect(all).toHaveLength(120)
-    // With a compatibility filter chosen the slices already are that part: nothing beyond it is added.
-    expect(await reach("v2")).toHaveLength(40)
-  })
 })
 
 describe("catalogue signals", () => {
@@ -356,12 +323,6 @@ describe("catalogue signals", () => {
     async plugin() {
       if (!plugin) throw new Error("not listed")
       return { item: toItem(row("opencode-risky"))!, license: "MIT", deprecated: false, archived: false, owner: "", npm: "", repository: "", homepage: "", healthReasons: [], surfaces: [], recentVersions: [], readme: "", ...plugin }
-    },
-    async search() {
-      return { total: 0, items: [] }
-    },
-    async categories() {
-      return []
     },
   })
 
