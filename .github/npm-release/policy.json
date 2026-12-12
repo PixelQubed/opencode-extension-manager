@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "enabled": false,
+  "enabled": true,
   "repository": "PixelQubed/opencode-extension-manager",
   "package": "@pixelqubed/opencode-extension-manager",
   "branch": "main",
   "permissions": {
-    "publish": false,
-    "distTag": false
+    "publish": true,
+    "distTag": true
   },
   "hosts": [
     {
@@ -38,7 +38,17 @@
         "src/core/jsonc-edit.ts",
         "src/contract.ts"
       ],
-      "workflow": "desktop-qualification.yml"
+      "workflow": "desktop-qualification.yml",
+      "accepted": {
+        "by": "PixelQubed",
+        "hosts": [
+          "2.4.4",
+          "2.5.1"
+        ],
+        "evidence": "docs/releases/desktop-1.2.0.md",
+        "evidenceSha256": "a2f4728e2621d67e062f3bd41513f360480c29d514e17c34aa8cc1e092ab2c0a",
+        "inputsSha256": "87c00235918169ca775703fe9498e6c6b206eddb70c83637dd119091cbe19cb4"
+      }
     }
   ],
   "baseline": {
