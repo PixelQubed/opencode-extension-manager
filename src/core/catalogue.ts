@@ -15,7 +15,7 @@ import { fromCatalogue, fromManifest, merge } from "./compat"
 import { type Fetch, SourceError, describe } from "./http"
 import { limiter } from "./limit"
 import { NPM_CHUNK, type NpmClient, type Packument } from "./npm"
-import type { OpenDockClient, OpenDockPlugin } from "./opendock"
+import type { OpenDockCatalogue, OpenDockClient, OpenDockPlugin } from "./opendock"
 import { BUILTIN_SOURCES, type SourceConfig, type SourceListing, matches, mergeListings, readSource, checkSource } from "./sources"
 
 export interface CacheRecord {
@@ -43,6 +43,8 @@ export interface CatalogueOptions {
   readonly now?: () => number
   /** Used to read added sources. */
   readonly fetch?: Fetch
+  /** Keep the multi-megabyte snapshot out of frequent per-package cache writes. */
+  readonly snapshotStore?: CacheStore
   readonly localFetch?: Fetch
 }
 
@@ -64,14 +66,11 @@ interface Cached<T> {
 
 const HOUR = 60 * 60 * 1000
 
-/** Results per page. OpenDock never returns more than this in one request. */
+/** Results per page sent to the window. */
 export const PAGE = 50
 /** npm's ranking is read in chunks of this many raw results, and no deeper than this many chunks. */
 const NPM_DEPTH = 20
-const SORTS = ["score", "downloads", "stars", "trending", "updated"] as const
-const GENERATIONS = ["v1", "v2", "desktop"] as const
-/** The most slices one OpenDock page walk will ask for; past it the walk ends with what it has. */
-const SLICE_CAP = 150
+const SNAPSHOT = "opendock:v1:catalog:en"
 
 /** What one source found for a request, from its first result up to at least the wanted count. */
 interface Collected {
@@ -85,46 +84,30 @@ interface Collected {
 
 const keyOf = (item: CatalogueItem) => (item.git ?? item.name).toLowerCase()
 
-export class Catalogue {
+class RequestCache {
   private records: Record<string, CacheRecord> | undefined
+  private loading?: Promise<Record<string, CacheRecord>>
   private readonly inflight = new Map<string, Promise<Cached<unknown>>>()
-  private fresh: number
   private readonly keep: number
   private readonly max: number
   private readonly now: () => number
-  private readonly fetchImpl: Fetch
-  private readonly localFetch: Fetch
-  private readonly reads = new Map<string, LastRead>()
-  private readonly signalSlot = limiter(4)
 
-  /** How long an answer is served without asking again; changed live from the manager's own options. */
-  setFreshHours(hours: number): void {
-    if (Number.isFinite(hours) && hours >= 1 && hours <= 72) this.fresh = hours * HOUR
-  }
-
-  constructor(
-    private readonly opendock: OpenDockClient,
-    private readonly npm: NpmClient,
-    private readonly store: CacheStore,
-    options: CatalogueOptions = {},
-  ) {
-    this.fresh = options.freshMs ?? 6 * HOUR
+  constructor(private readonly store: CacheStore, options: CatalogueOptions) {
     this.keep = options.keepMs ?? 7 * 24 * HOUR
     this.max = options.maxEntries ?? 400
     this.now = options.now ?? Date.now
-    this.fetchImpl = options.fetch ?? fetch
-    this.localFetch = options.localFetch ?? this.fetchImpl
+  }
+
+  peek<T>(key: string, ttl: number): T | undefined {
+    const entry = this.records?.[key]
+    return entry && this.now() - entry.at < ttl ? entry.value as T : undefined
   }
 
   private async table(): Promise<Record<string, CacheRecord>> {
-    if (!this.records) {
-      try {
-        this.records = await this.store.load()
-      } catch {
-        this.records = {}
-      }
-    }
-    return this.records
+    if (this.records) return this.records
+    this.loading ??= this.store.load().catch(() => ({}))
+    const table = await this.loading
+    return this.records ??= table
   }
 
   private async persist(): Promise<void> {
@@ -136,9 +119,15 @@ export class Catalogue {
     await this.store.save(table).catch(() => undefined)
   }
 
+  async forget(key: string): Promise<void> {
+    delete (await this.table())[key]
+    await this.persist()
+  }
+
   /** Clears cached answers so the next request asks the network. */
   async clear(): Promise<void> {
     this.records = {}
+    this.loading = undefined
     await this.persist()
   }
 
@@ -163,9 +152,57 @@ export class Catalogue {
     this.inflight.set(key, run)
     return run
   }
+}
 
-  async categories(refresh = false): Promise<Category[]> {
-    return (await this.cached("opendock:categories", 24 * HOUR, refresh, () => this.opendock.categories())).value
+export class Catalogue {
+  private fresh: number
+  private readonly cache: RequestCache
+  private readonly snapshots: RequestCache
+  private readonly fetchImpl: Fetch
+  private readonly localFetch: Fetch
+  private readonly reads = new Map<string, LastRead>()
+  private readonly signalSlot = limiter(4)
+
+  /** How long an answer is served without asking again; changed live from the manager's own options. */
+  setFreshHours(hours: number): void {
+    if (Number.isFinite(hours) && hours >= 1 && hours <= 72) this.fresh = hours * HOUR
+  }
+
+  constructor(
+    private readonly opendock: OpenDockClient,
+    private readonly npm: NpmClient,
+    store: CacheStore,
+    options: CatalogueOptions = {},
+  ) {
+    this.fresh = options.freshMs ?? 6 * HOUR
+    this.cache = new RequestCache(store, options)
+    this.snapshots = options.snapshotStore ? new RequestCache(options.snapshotStore, options) : this.cache
+    this.fetchImpl = options.fetch ?? fetch
+    this.localFetch = options.localFetch ?? this.fetchImpl
+  }
+
+  async clear(): Promise<void> {
+    await this.cache.clear()
+    if (this.snapshots !== this.cache) await this.snapshots.clear()
+  }
+
+  private compact(name: string) {
+    return this.snapshots.peek<OpenDockCatalogue>(SNAPSHOT, this.fresh)?.plugins.find((row) => row.item.name === name)
+  }
+
+  private plugin(name: string, refresh: boolean) {
+    return this.cache.cached(`opendock:v1:plugin:${name}`, this.fresh, refresh, () => this.opendock.plugin(name))
+  }
+
+  async avatar(name: string): Promise<string> {
+    const row = this.compact(name)
+    if (row) return row.avatar
+    try {
+      return (await this.plugin(name, false)).value.avatar
+    } catch (error) {
+      if (error instanceof SourceError && error.kind === "not-found") return ""
+      throw error
+    }
   }
 
   private async enrich(items: readonly CatalogueItem[], opencodeVersion: string): Promise<CatalogueItem[]> {
@@ -176,7 +213,7 @@ export class Catalogue {
         const index = cursor++
         const item = out[index]!
         try {
-          const manifest = await this.cached(`npm:manifest:${item.name}`, 24 * HOUR, false, () => this.npmManifest(item.name))
+          const manifest = await this.cache.cached(`npm:manifest:${item.name}`, 24 * HOUR, false, () => this.npmManifest(item.name))
           const compat = fromManifest(manifest.value as never, opencodeVersion)
           out[index] = { ...item, generation: compat.generation, desktop: compat.desktop }
         } catch {
@@ -306,7 +343,7 @@ export class Catalogue {
     try {
       const problem = checkSource(source.kind, source.url, source.local)
       if (problem) throw new SourceError(source.label, "invalid", problem)
-      const result = await this.cached(this.listingKey(source), this.fresh, refresh, () => readSource(source, source.local ? this.localFetch : this.fetchImpl))
+      const result = await this.cache.cached(this.listingKey(source), this.fresh, refresh, () => readSource(source, source.local ? this.localFetch : this.fetchImpl))
       this.reads.set(source.id, { count: result.value.plugins.length, skipped: result.value.skipped, fetchedAt: result.at, stale: result.stale, error: result.error })
       return { listing: result.value, at: result.at, stale: result.stale, error: result.error }
     } catch (error) {
@@ -328,10 +365,8 @@ export class Catalogue {
 
   /** Forgets a removed or re-addressed source's cached listing and status. */
   async forget(source: SourceConfig): Promise<void> {
-    const table = await this.table()
-    delete table[this.listingKey(source)]
     this.reads.delete(source.id)
-    await this.persist()
+    await this.cache.forget(this.listingKey(source))
   }
 
   private async searchListing(source: SourceConfig, input: SearchInput, opencodeVersion: string): Promise<Collected> {
@@ -359,85 +394,40 @@ export class Catalogue {
     }
   }
 
-  /**
-   * OpenDock answers at most 50 results per request and has no offset. The first request is the usual one; when
-   * more is wanted, the same search is repeated per category (largest first), then per compatibility filter, then in
-   * each other sort order, and only results not seen yet are added. That reaches many times more plugins than one
-   * request, in a stable order, but not necessarily all of them: a part holding more than 50 matches keeps only the
-   * top of each sort.
-   */
+  /** Keep the server ranking for best match and as a stable tie-breaker for the other sorts. */
   private async searchOpenDock(input: SearchInput, opencodeVersion: string, want: number): Promise<Collected> {
     const refresh = Boolean(input.refresh)
-    const base = {
-      query: input.query.trim() || undefined,
-      category: input.category || undefined,
-      opencode: input.generation as (typeof GENERATIONS)[number] | undefined,
-      sort: input.sort ?? "score",
-      limit: PAGE,
-    }
-    const slice = (args: typeof base, force: boolean) => this.cached(`opendock:search:${JSON.stringify(args)}`, this.fresh, force, () => this.opendock.search(args))
-    let first: Cached<{ total: number; items: CatalogueItem[] }>
+    let snapshot: Cached<OpenDockCatalogue>
     try {
-      first = await slice(base, refresh)
+      snapshot = await this.snapshots.cached(SNAPSHOT, this.fresh, refresh, () => this.opendock.catalogue())
     } catch (error) {
       const fallback = await this.npmSearch(input, opencodeVersion, refresh, want)
       return { ...fallback, provenance: { ...fallback.provenance, fallback: true, error: describe(error) } }
     }
-    let categories: Category[] = []
-    try {
-      categories = await this.categories(refresh)
-    } catch {
-      // The list still works without category counts.
-    }
-    const items: CatalogueItem[] = []
-    const seen = new Set<string>()
-    const add = (rows: readonly CatalogueItem[]) => {
-      for (const row of rows) if (!seen.has(keyOf(row))) (seen.add(keyOf(row)), items.push(row))
-    }
-    add(first.value.items)
-    let stale = first.stale
-    let error = first.error
-    let exhausted = first.value.total <= first.value.items.length
-    if (!exhausted && items.length < want) {
-      exhausted = true
-      // A slice is a category (or all of them), a sort and a compatibility filter. One that returned everything it
-      // matches is never asked again in another sort, and an unfiltered one covers its filtered parts.
-      const complete = new Set<string>()
-      const part = (category: string | undefined, generation: string | undefined) => `${category ?? ""}|${generation ?? ""}`
-      const categoryIds = input.category ? [input.category] : [undefined, ...[...categories].sort((a, b) => b.count - a.count).map((category) => category.id)]
-      const sorts = [base.sort, ...SORTS.filter((sort) => sort !== base.sort)]
-      // Without a compatibility filter each slice is also asked per generation, which cuts a large category into parts.
-      const generations: (typeof base.opencode)[] = input.generation ? [input.generation] : [undefined, ...GENERATIONS]
-      let asked = 0
-      walk: for (const sort of sorts) {
-        for (const generation of generations) {
-          for (const category of categoryIds) {
-            if (category === "") continue
-            if (complete.has(part(category, undefined)) || complete.has(part(category, generation))) continue
-            if (sort === base.sort && category === base.category && generation === base.opencode) continue
-            if (items.length >= want) {
-              exhausted = false
-              break walk
-            }
-            if (++asked > SLICE_CAP) break walk
-            try {
-              const next = await slice({ ...base, category, sort, opencode: generation }, false)
-              if (next.value.total <= next.value.items.length) complete.add(part(category, generation))
-              stale ||= next.stale
-              error ||= next.error
-              add(next.value.items)
-            } catch (failure) {
-              // Keep what was found; a page with nothing new reports the failure so the caller can retry.
-              if (items.length <= want - PAGE) throw failure
-              exhausted = false
-              break walk
-            }
-          }
-        }
+    const { plugins, categories } = snapshot.value
+    const items = plugins.filter(({ item, keywords }) => {
+      if (input.category && item.category !== input.category) return false
+      if (input.generation === "v2" && item.generation !== "v2" && item.generation !== "both") return false
+      if (input.generation === "desktop" && !item.desktop) return false
+      return matches(item, input.query, keywords)
+    }).map(({ item }) => item)
+    let { stale, error } = snapshot
+    if (input.sort === "downloads") items.sort((a, b) => (b.downloadsMonth ?? -1) - (a.downloadsMonth ?? -1))
+    if (input.sort === "stars") items.sort((a, b) => (b.stars ?? -1) - (a.stars ?? -1))
+    if (input.sort === "updated") items.sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""))
+    if (input.sort === "trending") {
+      try {
+        const trends = await this.cache.cached("opendock:v1:trending", this.fresh, refresh, () => this.opendock.trending())
+        const rank = new Map(trends.value.map((name, index) => [name, index]))
+        items.sort((a, b) => (rank.get(a.name) ?? rank.size) - (rank.get(b.name) ?? rank.size))
+        stale ||= trends.stale
+        error ||= trends.error
+      } catch (cause) {
+        error ||= `Trending unavailable, showing OpenDock ranking. ${describe(cause)}`
       }
     }
-    const provenance: Provenance = { source: "opendock", fetchedAt: first.at, stale, fallback: false, error }
-    return { items, total: Math.max(first.value.total, items.length), more: !exhausted || items.length > want, categories, provenance }
+    const provenance: Provenance = { source: "opendock", fetchedAt: snapshot.at, stale, fallback: false, error }
+    return { items, total: items.length, more: false, categories, provenance }
   }
 
   /**
@@ -457,7 +447,7 @@ export class Catalogue {
       let result: Cached<Awaited<ReturnType<NpmClient["search"]>>>
       try {
         // The first chunk keeps its earlier cache key, so saved answers still serve.
-        result = await this.cached(from === 0 ? `npm:search:${query}` : `npm:search:${query}:${from}`, this.fresh, refresh && chunk === 0, () => this.npm.search(input.query, NPM_CHUNK, from))
+        result = await this.cache.cached(from === 0 ? `npm:search:${query}` : `npm:search:${query}:${from}`, this.fresh, refresh && chunk === 0, () => this.npm.search(input.query, NPM_CHUNK, from))
       } catch (failure) {
         if (items.length <= want - PAGE) throw failure
         break
@@ -487,20 +477,24 @@ export class Catalogue {
   }
 
   /**
-   * Package details. npm is required (versions, manifests, README); OpenDock adds health, stars and categories when
-   * it answers, and its README head stands in when npm has none.
+   * Package details. npm is required (versions, manifests, README); OpenDock adds health, stars and categories when it answers.
    */
   async detail(name: string, opencodeVersion: string, refresh = false): Promise<PackageDetail> {
     const [npm, dock] = await Promise.allSettled([
-      this.cached(`npm:packument:${name}`, 30 * 60 * 1000, refresh, () => this.npm.packument(name, opencodeVersion).then(serialise)),
-      this.cached(`opendock:plugin:${name}`, this.fresh, refresh, () => this.opendock.plugin(name)),
+      this.cache.cached(`npm:packument:${name}`, 30 * 60 * 1000, refresh, () => this.npm.packument(name, opencodeVersion).then(serialise)),
+      this.plugin(name, refresh),
     ])
-    const catalogue = dock.status === "fulfilled" ? (dock.value.value as OpenDockPlugin) : undefined
+    const catalogue = dock.status === "fulfilled" ? dock.value.value : undefined
     if (npm.status === "rejected") {
       const reason = npm.reason instanceof SourceError ? npm.reason.message : describe(npm.reason)
       return emptyDetail(name, catalogue, reason)
     }
     const pack = npm.value.value as SerialPackument
+    // A missing README must never hide versions or block the install dialogue.
+    const fallback = !pack.readme.trim() && catalogue
+      ? await this.cache.cached(`npm:readme:${name}@${pack.latest}`, 24 * HOUR, refresh,
+        () => this.npm.publishedReadme(name, pack.latest)).catch(() => undefined)
+      : undefined
     const catalogueCompat = catalogue ? fromCatalogue(catalogue.item.generation, catalogue.item.desktop, opencodeVersion) : undefined
     return {
       name,
@@ -519,8 +513,8 @@ export class Catalogue {
       stars: catalogue?.item.stars,
       downloadsMonth: catalogue?.item.downloadsMonth,
       deprecated: pack.deprecated,
-      readme: pack.readme || catalogue?.readme || "",
-      readmeTruncated: pack.readme ? pack.readmeTruncated : Boolean(catalogue?.readme),
+      readme: fallback?.value.text || pack.readme,
+      readmeTruncated: fallback?.value.truncated ?? pack.readmeTruncated,
       catalogue: Boolean(catalogue),
       error: "",
     }
@@ -528,27 +522,29 @@ export class Catalogue {
 
   /**
    * What a list row can say about a plugin: deprecation and install scripts from npm's latest manifest, archived and
-   * the newest publication date from OpenDock. Each part is optional: one source failing leaves its fields empty, and
+   * the latest update from OpenDock. Each part is optional: one source failing leaves its fields empty, and
    * the answers share the caches the details dialog uses. At most four lookups run at once.
    */
   async signals(name: string, refresh = false): Promise<PluginSignals> {
     return this.signalSlot(async () => {
+      const compact = !refresh ? this.compact(name) : undefined
       const [npm, dock] = await Promise.allSettled([
-        this.cached(`npm:safety:${name}`, 24 * HOUR, refresh, () => this.npm.safety(name)),
-        this.cached(`opendock:plugin:${name}`, this.fresh, refresh, () => this.opendock.plugin(name)),
+        this.cache.cached(`npm:safety:${name}`, 24 * HOUR, refresh, () => this.npm.safety(name)),
+        compact ? undefined : this.plugin(name, refresh),
       ])
       const safety = npm.status === "fulfilled" ? npm.value.value : undefined
-      const plugin = dock.status === "fulfilled" ? (dock.value.value as OpenDockPlugin) : undefined
-      const newest = (plugin?.recentVersions ?? []).map((version) => version.published).filter((date) => !Number.isNaN(Date.parse(date))).sort().at(-1)
+      const detail = dock.status === "fulfilled" ? dock.value?.value : undefined
+      const plugin = detail ?? compact
+      const newest = (detail?.recentVersions ?? []).map((version) => version.published).filter((date) => !Number.isNaN(Date.parse(date))).sort().at(-1)
       return {
         deprecated: safety?.deprecated || (plugin?.deprecated ? "OpenDock marks this plugin as deprecated." : ""),
         installScripts: safety?.installScripts ?? [],
-        published: newest ?? "",
+        published: newest ?? plugin?.item.published ?? "",
         archived: plugin?.archived === true,
         category: plugin?.item.category ?? "",
         categoryLabel: plugin?.item.categoryLabel ?? "",
         description: plugin?.item.description || safety?.description || "",
-        repository: plugin?.repository || safety?.repository || "",
+        repository: detail?.repository || safety?.repository || "",
         listing: plugin?.item ?? null,
       }
     })
@@ -556,7 +552,7 @@ export class Catalogue {
 
   /** Latest npm version for an update check; cached briefly so a page refresh does not ask again. */
   async latest(name: string, refresh = false): Promise<string> {
-    return (await this.cached(`npm:latest:${name}`, 30 * 60 * 1000, refresh, () => this.npm.latest(name))).value
+    return (await this.cache.cached(`npm:latest:${name}`, 30 * 60 * 1000, refresh, () => this.npm.latest(name))).value
   }
 }
 
@@ -586,8 +582,8 @@ function emptyDetail(name: string, catalogue: OpenDockPlugin | undefined, error:
     stars: catalogue?.item.stars,
     downloadsMonth: catalogue?.item.downloadsMonth,
     deprecated: "",
-    readme: catalogue?.readme ?? "",
-    readmeTruncated: Boolean(catalogue?.readme),
+    readme: "",
+    readmeTruncated: false,
     catalogue: Boolean(catalogue),
     error,
   }

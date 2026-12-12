@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { avatarOf, readAvatar } from "../src/core/opendock"
+import { avatarOf } from "../src/core/opendock"
 import { Icons, MAX_ICON_BYTES, iconPath, sniffImage } from "../src/main/icons"
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
@@ -105,37 +105,18 @@ describe("icon cache", () => {
 })
 
 const AVATAR = "https://avatars.githubusercontent.com/u/6192554?v=4&s=96"
-const PAGE = `<head><link rel="preload" href="https://avatars.githubusercontent.com/u/6192554?u=fa56&amp;v=4&amp;s=144" as="image"/><link rel="icon" href="/icon.svg"/></head>`
 
 describe("OpenDock avatar", () => {
-  test("is the first GitHub avatar the plugin page preloads, kept to its version hash at 96 px", () => {
-    expect(avatarOf(PAGE)).toBe("https://avatars.githubusercontent.com/u/6192554?u=fa56&v=4&s=96")
-    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1?v=4&amp;s=48" as="image"/>')).toBe("https://avatars.githubusercontent.com/u/1?v=4&s=96")
+  test("uses a 96 px GitHub avatar and drops unknown parameters", () => {
+    expect(avatarOf("https://avatars.githubusercontent.com/u/6192554?u=fa56&v=4&s=144&extra=1")).toBe("https://avatars.githubusercontent.com/u/6192554?u=fa56&v=4&s=96")
+    expect(avatarOf("https://avatars.githubusercontent.com/u/1?v=4&u=zz!")).toBe("https://avatars.githubusercontent.com/u/1?v=4&s=96")
   })
 
-  test("nothing else on a page can become the request", () => {
-    expect(avatarOf("")).toBe("")
-    expect(avatarOf('<link rel="preload" href="https://evil.example/u/1?v=4" as="image"/>')).toBe("")
-    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com.evil.example/u/1" as="image"/>')).toBe("")
-    expect(avatarOf('<link rel="preload" href="http://avatars.githubusercontent.com/u/1" as="image"/>')).toBe("")
-    expect(avatarOf('<link rel="preload" href="https://user@avatars.githubusercontent.com/u/1" as="image"/>')).toBe("")
-    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1/../../x" as="image"/>')).toBe("")
-    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1" as="script"/>')).toBe("")
-    expect(avatarOf('<img src="https://avatars.githubusercontent.com/u/1?v=4"/>')).toBe("")
-    // Unexpected query values are dropped, not forwarded.
-    expect(avatarOf('<link rel="preload" href="https://avatars.githubusercontent.com/u/1?v=4&amp;x=../y&amp;u=zz!" as="image"/>')).toBe("https://avatars.githubusercontent.com/u/1?v=4&s=96")
-  })
-
-  test("is read from the plugin's own page; an unlisted plugin has none", async () => {
-    const seen: string[] = []
-    const fetch = (async (url: string) => {
-      seen.push(url)
-      return url.includes("missing") ? new Response("no", { status: 404 }) : new Response(PAGE)
-    }) as never
-    expect(await readAvatar(fetch, "@acme/opencode-x")).toContain("/u/6192554")
-    expect(await readAvatar(fetch, "opencode-missing")).toBe("")
-    expect(seen).toEqual(["https://www.opendock.net/plugins/acme--opencode-x", "https://www.opendock.net/plugins/opencode-missing"])
-    await expect(readAvatar((async () => new Response("down", { status: 502 })) as never, "pkg")).rejects.toThrow("HTTP 502")
+  test("rejects other hosts, paths, credentials and insecure addresses", () => {
+    for (const address of ["", "bad", "https://evil.example/u/1", "https://avatars.githubusercontent.com.evil.example/u/1",
+      "http://avatars.githubusercontent.com/u/1", "https://user@avatars.githubusercontent.com/u/1",
+      "https://avatars.githubusercontent.com/u/1/../../x", "https://avatars.githubusercontent.com:8080/u/1"])
+      expect(avatarOf(address)).toBe("")
   })
 })
 

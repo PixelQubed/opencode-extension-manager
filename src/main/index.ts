@@ -13,7 +13,7 @@ import type { MainContext } from "@opencode/plugin/gui/main"
 import { Schema } from "effect"
 import { Catalogue } from "../core/catalogue"
 import { NPM_REGISTRY, NpmClient } from "../core/npm"
-import { OpenDockClient, readAvatar } from "../core/opendock"
+import { OpenDockClient } from "../core/opendock"
 import { isPackageName } from "../core/spec"
 import { type SourceConfig, addSource, pinGitSpec, removeSource, resolveCommit, updateSource, withBuiltins } from "../core/sources"
 import type { SearchInput, SourceEdited } from "../types"
@@ -61,9 +61,11 @@ export function main(ctx: MainContext): void {
   let settings: SelfSettings = readSelfSettings(ctx.options)
   const publicFetch = guardedFetch()
   const npm = new NpmClient(publicFetch, settings.registry || NPM_REGISTRY)
-  const catalogue = new Catalogue(new OpenDockClient(publicFetch), npm, fileStore(join(cacheDir(), "catalogue.json")), { fetch: publicFetch, localFetch: guardedFetch(true) })
+  const catalogue = new Catalogue(new OpenDockClient(publicFetch), npm, fileStore(join(cacheDir(), "catalogue.json")), {
+    fetch: publicFetch, localFetch: guardedFetch(true), snapshotStore: fileStore(join(cacheDir(), "opendock-v1.json")),
+  })
   catalogue.setFreshHours(settings.catalogueHours)
-  const icons = new Icons({ dir: join(cacheDir(), "icons"), fetch: publicFetch, declared: (name, version) => npm.declaredIcon(name, version), avatar: (name) => readAvatar(publicFetch, name), enabled: () => settings.icons })
+  const icons = new Icons({ dir: join(cacheDir(), "icons"), fetch: publicFetch, declared: (name, version) => npm.declaredIcon(name, version), avatar: (name) => catalogue.avatar(name), enabled: () => settings.icons })
   const ids = ctx.storage.store("ids", { schema: Schema.Record(Schema.String, Schema.String), initial: {} })
   const history = ctx.storage.store("optionsHistory", {
     schema: Schema.Record(Schema.String, Schema.Array(Schema.Struct({ at: Schema.Number, options: Schema.Json }))),

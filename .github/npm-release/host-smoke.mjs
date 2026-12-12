@@ -166,23 +166,19 @@ async function hostSmoke(binary, project, child, test) {
   }
 }
 
-async function statusBarSmoke(call, root) {
+export async function statusBarSmoke(call, root, phase, previous) {
   const rpc = async (method, input = {}) => (await call("/api/rpc/status-bar/" + method, input)).output
   requireCondition((await rpc("state")).version === 2, "Unexpected Status Bar telemetry schema")
   const providerID = "release-smoke"
   const recorded = join(root, "status-bar-seed.json")
   if (phase === "upgrade") {
-    const { key, used } = await json(recorded)
-    const series = await rpc("history", { providerID, accountKey: key })
-    if (previous === "1.1.1") {
-      requireCondition(Object.keys(await rpc("history", { providerID })).length === 0,
-        "The candidate attributed legacy data to current accounts")
-      return "legacy telemetry isolation"
-    }
-    requireCondition(series["fixture:quota"]?.samples.at(-1)?.used === used, "Seed history did not survive the package update")
-    return "scoped telemetry history preserved"
+    // Published contributions live only in memory. Check both history selectors before sending a fresh sample.
+    const { key } = await json(recorded)
+    const scoped = await rpc("history", { providerID, accountKey: key })
+    requireCondition(Object.keys(scoped).length === 0 && Object.keys(await rpc("history", { providerID })).length === 0,
+      "Contributed telemetry survived the restart or was attributed to a current account")
   }
-  const used = 37
+  const used = phase === "upgrade" ? 61 : 37
   const { accepted } = await rpc("publish", {
     contract: 1, contributor: "fixture", providerID,
     account: { key: "release-fixture", label: "Release fixture" },
@@ -194,8 +190,8 @@ async function statusBarSmoke(call, root) {
   requireCondition(key, "The accepted sample did not appear in the telemetry state")
   const series = await rpc("history", phase === "seed" && previous === "1.1.1" ? { providerID } : { providerID, accountKey: key })
   requireCondition(series["fixture:quota"]?.samples.at(-1)?.used === used, "The sample did not reach the history RPC")
-  if (phase === "seed") await writeFile(recorded, JSON.stringify({ key, used }), { flag: "wx" })
-  return "telemetry RPC and scoped read contract"
+  if (phase === "seed") await writeFile(recorded, JSON.stringify({ key }), { flag: "wx" })
+  return phase === "upgrade" ? "contribution isolation and fresh scoped history" : "telemetry RPC and scoped read contract"
 }
 
 async function main() {
@@ -231,7 +227,7 @@ async function main() {
       NO_PROXY: "127.0.0.1,localhost",
     })
     const contract = await hostSmoke(binary, project, child, call =>
-      pluginId === "status-bar" ? statusBarSmoke(call, root) : "host registration and installed Desktop entry point",
+      pluginId === "status-bar" ? statusBarSmoke(call, root, phase, previous) : "host registration and installed Desktop entry point",
     )
     requireCondition(await readFile(filename, "utf8") === selected, "OpenCode changed the isolated consumer configuration")
     console.log(JSON.stringify({ package: packageName, version: packageVersion, phase, stage, host: hostId,
@@ -241,7 +237,7 @@ async function main() {
   }
 }
 
-main().catch(error => {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(error => {
   console.error("OpenCode consumer smoke:", error.message)
   process.exitCode = 1
 })

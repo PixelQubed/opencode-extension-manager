@@ -243,11 +243,11 @@ export function mergeListings(lists: readonly (readonly CatalogueItem[])[]): Cat
   return [...byKey.values()]
 }
 
-/** Case-insensitive match on name, title and description; an empty query matches everything. */
-export function matches(item: CatalogueItem, query: string): boolean {
+/** Case-insensitive match on name, title, description and any catalogue keywords; an empty query matches everything. */
+export function matches(item: CatalogueItem, query: string, keywords: readonly string[] = []): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
-  const text = `${item.name} ${item.title} ${item.description}`.toLowerCase()
+  const text = `${item.name} ${item.title} ${item.description} ${keywords.join(" ")}`.toLowerCase()
   return words.every((word) => text.includes(word))
 }
 

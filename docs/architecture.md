@@ -8,7 +8,7 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
   model.ts  (state, one change)     manager.ts ──▶ cli.ts  ──▶ opencode plugin add|remove
   page.tsx  (tabs) → installed.tsx, discover.tsx, card.tsx    ──▶ config.ts (JSONC, atomic, drift-checked)
   detail.tsx, morph.ts (dialog, README)        ──▶ runtime.ts ──HTTP──▶ sidecar endpoint
-                                     catalogue (src/core/*) ──▶ OpenDock MCP, npm registry
+                                     catalogue (src/core/*) ──▶ OpenDock REST API, npm registry
 ```
 
 | Layer | Files | Responsibility |
@@ -87,9 +87,9 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     chose a page of its own ("Plugin manager") that follows the Extensions page: pill tabs, a section heading with
     its actions on the right, bordered cards of rows, theme tokens only. The MCPs and Skills tabs are untouched.
 17. **Plugin icons from two places.** The main process first reads `opencode.icon` (or `icon`) from the exact
-    version's manifest and fetches that file from jsDelivr's npm mirror. Without one it reads the plugin's OpenDock
-    page (`/plugins/<slug>`, never the redirecting slashed address) and takes the GitHub avatar the page preloads
-    for the plugin's owner (`avatarOf`: GitHub's avatar host only, `/u/<id>` paths only, `u`, `v` and a 96 px size
+    version's manifest and fetches that file from jsDelivr's npm mirror. Without one it reads the owner’s GitHub avatar
+    from the compact OpenDock catalogue or a plugin detail record
+    (`avatarOf`: GitHub's avatar host only, `/u/<id>` paths only, `u`, `v` and a 96 px size
     kept, nothing else forwarded). The avatar is read again once a day, so a changed GitHub avatar follows; a failed
     read keeps the cached image and is not repeated for an hour. Every request goes through the guarded fetch; an
     image must be PNG, JPEG, GIF or WebP by its own bytes, up to 256 KiB (never SVG); the window receives a `data:`
@@ -132,13 +132,14 @@ src/gui.tsx, src/gui/*   ──IPC──▶  src/main/index.ts                  
     the descriptor's `combine` rules for lists and maps. Inherited values are masked before they are combined.
 24. **Discover pages, windows and annotates its list.** Every source answers a page at a time (`offset`, 50 per
     page, `hasMore`), each page read from the source's first result so a page repeats no earlier request (answers are
-    cached). npm pages through its ranking 250 raw results at a time; added sources are read whole; OpenDock, which
-    has no offset and caps a request at 50, is walked as slices by category, compatibility filter and sort, without
-    repeats, so it reaches more but not necessarily all (the list says so when it ends short). The window draws rows
+    cached). npm reads up to 250 raw results per request. Added sources and the OpenDock catalogue are read
+    whole. OpenDock’s ranked list and categories share a separate cache file so per-package writes and evictions
+    leave the list intact. Filtering and paging happen locally. [Trending](sources.md#searching-opendock) also
+    uses a cached list of ranked names. The window draws rows
     in chunks of 12 (in the grid, the smallest whole number of rows that holds 12, from the column count read from the
     results box and the optional `--wide-mode-card-min` card size; `chunks.ts`) and replaces far chunks with an empty box
     of their measured height (`windowed.tsx`), so a long list keeps few rows on the page and requests icons and row signals only for rows about to be seen. Row signals
-    (`Catalogue.signals`: npm deprecation and install scripts, OpenDock archived and newest publication date) are
+    (`Catalogue.signals`: npm deprecation and install scripts, OpenDock archive status and last update) are
     asked per drawn row, four at a time, from the caches the details dialog uses; unknown is never shown as a
     problem.
 25. **A plugin set is data, applied through the normal install paths.** `core/plugin-set.ts` builds and strictly reads
