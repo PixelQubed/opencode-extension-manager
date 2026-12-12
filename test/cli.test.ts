@@ -19,22 +19,36 @@ describe("cli", () => {
   test("a timeout stops the child and the process it started", async () => {
     const marker = join(dir, "grandchild-finished")
     const script = join(dir, "parent.js")
-    // The parent starts a grandchild that writes a marker after a delay, then waits forever, as a package manager
+    const started = join(dir, "grandchild-started")
+    const probe = join(dir, "check-after-timeout")
+    // Probe only after the CLI returns. Windows can take over a second to stop the process tree in a fresh profile.
+    // A surviving grandchild would still be able to write to the cache, just as a package manager
     // started by `opencode plugin add` would keep working. What outlives a plain kill differs by platform: on Windows
     // an ordinary child dies with its Node or Bun parent (libuv's job object) but a detached one does not; elsewhere
     // an ordinary child in the same process group survives its parent.
     const detached = process.platform === "win32"
+    const grandchild = `
+      const fs = require("node:fs")
+      fs.writeFileSync(${JSON.stringify(started)}, "ready")
+      const timer = setInterval(() => {
+        if (!fs.existsSync(${JSON.stringify(probe)})) return
+        fs.writeFileSync(${JSON.stringify(marker)}, "survived")
+        clearInterval(timer)
+      }, 25)
+      setTimeout(() => clearInterval(timer), 10_000).unref()`
     await writeFile(
       script,
       `const { spawn } = require("node:child_process")
-       spawn(process.execPath, ["-e", ${JSON.stringify(`setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x"), 1500)`)}], { stdio: "ignore", detached: ${detached} }).unref()
+       spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "ignore", detached: ${detached} }).unref()
        setInterval(() => {}, 1000)`,
     )
     const cli = new Cli([process.execPath, script])
-    const result = await cli.run([], 600)
+    const result = await cli.run([], 1_500)
     expect(result).toMatchObject({ ok: false, timedOut: true })
     expect(result.message).toContain("did not finish within")
-    await new Promise((resolve) => setTimeout(resolve, 2_500))
+    expect(await exists(started)).toBe(true)
+    await writeFile(probe, "check")
+    await new Promise((resolve) => setTimeout(resolve, 750))
     expect(await exists(marker)).toBe(false)
   }, 15_000)
 
