@@ -1,7 +1,7 @@
 # Development
 
-The manager is a V2 plugin with a server part (`src/server.ts`, which only claims the `extension-manager` id) and a
-prebuilt Desktop GUI (`dist/gui-experimental.cjs`). It is published as `@pixelqubed/opencode-extension-manager`.
+The manager is a V2 plugin with a server part (`src/server.ts`, which only claims the `extension-manager` id), a
+prebuilt Desktop GUI (`dist/gui-experimental.cjs`) and a native terminal entry (`src/tui/index.tsx`). It is published as `@pixelqubed/opencode-extension-manager`.
 
 ```powershell
 npm install
@@ -14,6 +14,11 @@ bun run check
 `check` runs `tsc --noEmit`, `bun test` (unit tests with OpenDock public API fixtures, a fake CLI and a fake runtime
 on real temporary configs) and `vite build`, which writes `dist/gui-experimental.cjs`. Commit the rebuilt bundle
 together with any GUI change.
+
+The TUI reads the current location through `ctx.client.plugin.list` and refreshes on `plugin.updated`.
+The native `plugins.list` command owns TUI state and toggles. Discover reuses the OpenDock parser,
+compatibility rules and guarded fetch. Results live in memory while the page is open. Setting
+`NPM_CONFIG_OFFLINE=true` disables discovery. Tests use fixture responses.
 
 The Desktop page lives in `src/gui`: `page.tsx` (the tabs), `installed.tsx` and `discover.tsx` (the two lists),
 `card.tsx` (what a card shows), `detail.tsx` and `morph.ts` (the details dialog and its animation) and `styles.ts`.
