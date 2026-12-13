@@ -2,7 +2,22 @@
 
 [Install the manager](install.md), restart OpenCode Desktop and open **Settings → Plugin manager**.
 
-## The page
+## Terminal Menu
+
+In the terminal, use `/extensions` or choose **Extension Manager** in the command palette.
+Click **Installed** or **Discover**, or switch tabs with Tab or the Left and Right arrows.
+Press **/** to filter the selected tab. Use Up and Down to move, Enter to see details and Esc to
+go back. Press **R** to refresh.
+
+**Installed** shows external plugins reported by the connected server. Active and Failed refer to
+the server. Available parts describe what a package provides. Press **N** or run `/plugins` to
+inspect the actual TUI state and use OpenCode's native controls.
+
+**Discover** waits for Enter or Refresh before requesting the public OpenDock catalogue. The
+search stays local. Offline mode disables catalogue requests. The menu is read-only. Use Desktop
+for package changes.
+
+## The Desktop page
 
 - **Installed** lists what the config holds, with the configured version or pin and the observed runtime status. The
   switch on a card turns the plugin on or off; the arrow beside it appears when an update is waiting. The eye on any

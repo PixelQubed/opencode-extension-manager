@@ -45,9 +45,9 @@
           "2.4.4",
           "2.5.1"
         ],
-        "evidence": "docs/releases/desktop-1.2.0.md",
-        "evidenceSha256": "a2f4728e2621d67e062f3bd41513f360480c29d514e17c34aa8cc1e092ab2c0a",
-        "inputsSha256": "87c00235918169ca775703fe9498e6c6b206eddb70c83637dd119091cbe19cb4"
+        "evidence": "docs/releases/desktop-1.3.0.md",
+        "evidenceSha256": "d8b640048a5cd7d20ba162dd65fe14b9c87b149d6cb5f6bc7d75948a93efeac4",
+        "inputsSha256": "31ac489a2b933eeefdc480fa83700770d185bd6a1843ed9aba96e5845f9f4c88"
       }
     }
   ],
