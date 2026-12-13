@@ -1,6 +1,9 @@
 # Compatibility and limitations
 
-For OpenCode V2 Desktop 2.4.4 or later; qualified on 2.4.5. The test record is in [qualification](qualification.md).
+Extension Manager 1.3.0 added a read-only terminal browser alongside the Desktop manager.
+Use `/extensions` to browse and `/plugins` to check the current terminal. Installation, updates and
+other package changes in Extension Manager require Desktop. See [qualification](qualification.md)
+for the earlier Desktop milestones.
 
 ## Platforms
 
@@ -8,8 +11,10 @@ For OpenCode V2 Desktop 2.4.4 or later; qualified on 2.4.5. The test record is i
 | --- | --- | --- |
 | Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.5 | Qualified (M4, M5). The 1.x interface was checked by hand in an isolated Desktop, not re-qualified milestone by milestone. |
 | Windows 11 Pro 10.0.26200, x64 | Desktop and CLI 2.4.4 | Qualified (M1–M3); not re-run for 0.2.0-rc.1 |
-| macOS, Linux | any | Not tested. The code has no Windows-only paths, but nothing has been run there. |
-| OpenCode 2.4.6 or later, or V1 (1.x) | — | Not tested; V1 is not supported. |
+| Windows | Desktop 2.5.1 | Smoke tested |
+| Windows | TUI 2.4.4, 2.4.5 and 2.5.1 | Tested the terminal menu in isolated profiles |
+| macOS, Linux | any | Interfaces unverified. Linux checks cover builds and tests. |
+| All platforms | OpenCode V1 | Unsupported |
 
 ## Known limitations
 
