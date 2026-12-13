@@ -1,6 +1,7 @@
 # Getting started
 
-[Install the manager](install.md), restart OpenCode Desktop and open **Settings → Plugin manager**.
+[Install the manager](install.md) and restart OpenCode. Run `/extensions` in the terminal or open
+**Settings → Plugin manager** on Desktop.
 
 ## Terminal Menu
 

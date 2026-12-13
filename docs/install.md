@@ -1,66 +1,46 @@
 # Installation, upgrade, rollback and removal
 
-The package is `@pixelqubed/opencode-extension-manager`. It needs OpenCode V2 Desktop 2.4.4 or later (qualified on
-2.4.5, Windows). The runtime id is always `extension-manager`, whichever route installed it.
+The package `@pixelqubed/opencode-extension-manager` includes the Desktop and TUI plugins. Native terminal
+support starts with 1.3.0. The runtime ID is `extension-manager`. On Windows, the terminal was tested
+on OpenCode 2.4.4, 2.4.5 and 2.5.1. Desktop requires 2.4.4 or later. You can use either interface independently.
 
-Every route ends with one entry in the `plugins` list of the global `opencode.json`, in `$OPENCODE_CONFIG_DIR` when
-that is set, otherwise `%USERPROFILE%\.config\opencode` (or `$XDG_CONFIG_HOME/opencode`). Restart OpenCode Desktop
-after any change to that entry. The background server reloads plugins by itself; the Desktop part loads on restart.
+Keep one entry in the `plugins` list of the global `opencode.json` or `opencode.jsonc`. Look in
+`$OPENCODE_CONFIG_DIR` if set, otherwise `~/.config/opencode` (`%USERPROFILE%\.config\opencode` on
+Windows, or `$XDG_CONFIG_HOME/opencode`). Restart the client you use after changing the entry.
 
 ## Install
-
-The examples below use 1.1.2, the version in this source tree, which npm and the releases page can lag behind. Check
-what is published, and use that number:
-
-```powershell
-npm view @pixelqubed/opencode-extension-manager version
-```
 
 ### A. From npm
 
 ```powershell
-opencode plugin add @pixelqubed/opencode-extension-manager@1.1.2
+opencode plugin add @pixelqubed/opencode-extension-manager
 ```
 
-The CLI installs the package and writes the pinned entry. Naming the exact version keeps the entry pinned, so the
-manager only changes when you change it (or when you switch on "Update when idle" for it).
+To pin a release, check `npm view @pixelqubed/opencode-extension-manager version` and append
+`@<version>` to the package name. Replace an older pin if you want to use the terminal menu.
 
-### B. From a release tarball (standalone, no npm registry access needed for the manager itself)
+### B. From an npm tarball
 
-Each release has `pixelqubed-opencode-extension-manager-<version>.tgz` and a `.sha256` beside it, built by
-`scripts/pack.mjs`.
+In a new folder, fetch the current release and install it locally. To use a specific version, set
+`$version` to that version instead. npm checks the download against the registry integrity value.
 
-1. Check the hash. The two values must match:
+```powershell
+$version = (npm view @pixelqubed/opencode-extension-manager version).Trim()
+$archive = npm pack "@pixelqubed/opencode-extension-manager@$version" --ignore-scripts --silent
+if ($LASTEXITCODE -ne 0) { throw "Package download failed" }
+npm install --prefix . --ignore-scripts --no-audit --no-fund --omit=dev "./$archive"
+```
 
-   ```powershell
-   (Get-FileHash .\pixelqubed-opencode-extension-manager-1.1.2.tgz -Algorithm SHA256).Hash.ToLower()
-   ```
+Add the installed package directory to `plugins` as a `file:` URL. For example, if you ran these
+commands in `C:\OpenCodePlugins\extension-manager`, use
+`"file:///C:/OpenCodePlugins/extension-manager/node_modules/@pixelqubed/opencode-extension-manager"`.
 
-   ```powershell
-   Get-Content .\pixelqubed-opencode-extension-manager-1.1.2.tgz.sha256
-   ```
-
-2. Install it into a folder of its own. With the source checked out, one command does this and never overwrites an
-   existing folder:
-
-   ```powershell
-   node scripts/install-local.mjs .\pixelqubed-opencode-extension-manager-1.1.2.tgz
-   ```
-
-   Without the source, do the same by hand: create a folder such as
-   `%LOCALAPPDATA%\opencode-extension-manager\1.1.2`, copy the tarball into it, add a `package.json` containing
-   `{ "private": true, "dependencies": { "@pixelqubed/opencode-extension-manager": "file:./pixelqubed-opencode-extension-manager-1.1.2.tgz" } }`,
-   and run `npm install --ignore-scripts --no-audit --no-fund --omit=dev` in it. This installs the plugin and its one
-   dependency, `jsonc-parser`. OpenCode supplies `@opencode/plugin` and `effect` itself, so they are declared as
-   optional peers and are not installed beside the plugin. No install scripts run.
-
-3. Add the folder's plugin directory to `plugins`, as a `file:` URL, for example
-   `"file:///C:/Users/<you>/AppData/Local/opencode-extension-manager/1.1.2/node_modules/@pixelqubed/opencode-extension-manager"`.
-   The script prints this URL. Restart Desktop.
+If you have the source checkout, you can also use `node scripts/install-local.mjs <path-to-tarball>`.
+The script prints the URL and leaves existing installations intact.
 
 ### C. From a checkout
 
-Add the repository folder to `plugins` in the global `opencode.json` and restart Desktop:
+Add the repository folder to `plugins` in the global `opencode.json` and restart OpenCode:
 
 ```json
 { "plugins": ["file:///C:/path/to/opencode-extension-manager"] }
@@ -70,17 +50,20 @@ The GUI bundle is tracked in Git, so no build is needed.
 
 ## Check that it works
 
-**Settings → Plugin manager** opens, and the manager's own row reads **Active** with the **This manager** tag. The
+In the terminal, run `/extensions`. Look for **Installed** and **Discover**. Press N to check which
+plugins are active in this client. See [Getting started](getting-started.md) for the read-only browser.
+
+On Desktop, open **Settings → Plugin manager**. The manager’s own row reads **Active** with the **This manager** tag. The
 server lists the id `extension-manager` as active.
 
 ## Upgrade
 
 - **npm.** Run `opencode plugin add @pixelqubed/opencode-extension-manager@<new version>` after removing the old
-  entry, or edit the version in the entry, then restart Desktop.
+  entry, or edit the version in the entry, then restart OpenCode.
 - **Standalone.** Install the new tarball into a new folder (step B), replace the one `plugins` line with the new
-  URL, and restart Desktop. Keep the old folder until you are satisfied: it is the rollback.
+  URL, and restart OpenCode. Keep the old folder until you are satisfied: it is the rollback.
 - **From 0.1.0.** Version 0.1.0 was unscoped (`opencode-extension-manager`, never published to npm). Replace its
-  `plugins` line with the 1.1.2 entry. Settings kept by Desktop (view, filters, sources, history and the
+  `plugins` line with the scoped npm entry. Settings kept by Desktop (view, filters, sources, history and the
   "Update when idle" switches) carry over, because the runtime id is unchanged.
 - **From 0.2.0-rc.1 or 0.2.0-rc.2.** Replace the version in the entry. The page's layout default is now the grid, but a
   layout you chose earlier is kept.
@@ -89,7 +72,7 @@ server lists the id `extension-manager` as active.
 
 ## Roll back
 
-Put the previous `plugins` line back (the previous version, or the previous folder's URL) and restart Desktop.
+Put the previous `plugins` line back (the previous version, or the previous folder's URL) and restart OpenCode.
 Desktop settings written by a newer version are read by the older one; anything it does not know falls back to
 its default. Rollback between 0.1.0 and 0.2.0-rc.1 was qualified, and so was updating the manager from 0.2.0-rc.1 to 0.2.0-rc.2 from its own card; see [qualification](qualification.md).
 
@@ -97,7 +80,7 @@ its default. Rollback between 0.1.0 and 0.2.0-rc.1 was qualified, and so was upd
 
 - **In the app.** On the manager's own row, **⋯ → Turn off or remove…** offers hiding the page, turning the plugin
   off, or uninstalling. Each choice names what stops working and the way back before it runs.
-- **By hand.** Delete the manager's line from `plugins` and restart Desktop.
+- **By hand.** Delete the manager's line from `plugins` and restart OpenCode.
 
 | Choice | Way back |
 | --- | --- |

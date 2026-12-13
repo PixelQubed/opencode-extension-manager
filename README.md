@@ -5,16 +5,22 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-3B3350?style=flat-square)](https://github.com/PixelQubed/opencode-extension-manager/blob/main/LICENSE)
 [![Buy me a brew](https://img.shields.io/badge/Buy%20me%20a%20brew-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/pixelqubed)
 
-A plugin manager for **OpenCode V2 Desktop** (2.4.4 or later; qualified on 2.4.5). It adds a **Plugin manager** page to
-Settings where you find, install, update and configure plugins, and where nothing changes until you confirm it.
+**Extension Manager brings plugin discovery to the OpenCode terminal.** Browse installed server
+plugins and search OpenDock from `/extensions`. On **OpenCode Desktop 2.4.4 or later**, use
+**Settings → Plugin manager** to install, update and configure plugins.
 
-- **Discover** plugins by searching the full OpenDock catalogue locally, npm or your own sources, including pinned Git repositories.
-- **Check first:** per-version compatibility, the README, and reports on conflicts, maintenance and alternatives.
-- **Install, update, remove, enable and disable**, each confirmed with the exact package and version.
-- **See what is really running:** each plugin's status and its configured, installed and loaded versions.
-- **Configure and move:** edit settings the manager recognises, and export your plugin set to another machine.
+- **In the TUI**, filter the installed list and inspect server status and package entry points.
+- **Browse Discover** on demand and filter the downloaded OpenDock catalogue locally.
+- **On Desktop**, search npm and your own sources, including pinned Git repositories.
+- **Check compatibility** by version and review the README, conflicts, maintenance and alternatives.
+- **Confirm each change** to install, update, remove, enable or disable a plugin on Desktop.
+- **Edit recognised settings** on Desktop and move your plugin set to another machine.
 
 ![The Discover tab: search, category filters and plugin cards showing compatibility, health, downloads and stars](https://raw.githubusercontent.com/PixelQubed/opencode-extension-manager/main/docs/screenshots/discover-hero.jpg)
+
+![Extension Manager in the TUI filtered to Status Bar, with its server state and available plugin entry points](https://raw.githubusercontent.com/PixelQubed/opencode-extension-manager/main/docs/screenshots/terminal.png)
+
+*OpenCode 2.5.1 on Windows. Active describes the connected server. Use `/plugins` to check the terminal.*
 
 ## Install
 
@@ -22,18 +28,19 @@ Settings where you find, install, update and configure plugins, and where nothin
 opencode plugin add @pixelqubed/opencode-extension-manager
 ```
 
-Restart OpenCode Desktop, then open **Settings → Plugin manager**. To pin a version, install from a tarball or checkout,
-upgrade or remove it, see [Installation](https://github.com/PixelQubed/opencode-extension-manager/blob/main/docs/install.md).
+Restart OpenCode. Run `/extensions` in the TUI, press **Tab** to switch lists and **/** to filter.
+Press Enter for details. This browser is read-only. Press **N** for OpenCode’s native plugin controls.
+
+On Desktop, open **Settings → Plugin manager**.
+See [Installation](https://github.com/PixelQubed/opencode-extension-manager/blob/main/docs/install.md) for other sources, upgrades and removal.
 
 ## Compatibility and limits
 
-- **Plugins you install run with OpenCode's permissions.** The manager cannot make them safe, and its reports do not
-  establish that a package is safe. Read what you install.
-- **Updates are opt-in.** A plugin updates by itself only if you switch on "Update when idle" for it.
-- **Tested on Windows only**, with 2.4.4 and 2.4.5; the 1.x interface was checked by hand rather than fully
-  re-qualified. macOS, Linux and 2.4.6 or later are untested. OpenCode V1 is not supported.
+- **Plugins run with OpenCode’s permissions.** Review each package. Reports cannot guarantee safety.
+- **Automatic updates** require “Update when idle” for each plugin.
+- **Windows TUI and Desktop** were tested on OpenCode 2.4.4, 2.4.5 and 2.5.1. Linux checks cover builds and tests. Linux and macOS interfaces are unverified. V1 is unsupported.
 - **The Desktop plugin API is experimental**, so a newer OpenCode may change it.
-- **Discover** sends npm searches to the registry, including fallback searches if OpenDock is unavailable.
+- **Desktop Discover** sends npm searches to the registry, including fallback searches if OpenDock is unavailable.
   If npm omits a README, the manager can request the exact package version from jsDelivr.
 - **README images load from their own hosts**, which see your address.
 

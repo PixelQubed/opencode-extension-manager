@@ -3,7 +3,24 @@
 All notable changes. Versions follow semantic versioning; 0.x releases may change behaviour between minor versions,
 because the OpenCode Desktop GUI plugin API is experimental.
 
-## Unreleased
+## 1.3.1 — 13 December 2026
+
+**Native TUI support is now documented alongside Desktop.** The README now shows the terminal browser and explains the difference between server status and terminal activation. The installation and compatibility guides cover both interfaces.
+
+This documentation patch keeps the runtime from 1.3.0 unchanged.
+
+## 1.3.0 — 13 December 2026
+
+### A full-screen plugin browser for the OpenCode terminal
+
+Open `/extensions` to explore plugins without leaving the TUI. The new Installed and Discover tabs bring the catalogue and server status into the terminal alongside the existing Desktop manager.
+
+- Switch tabs with Tab, type `/` to filter and press Enter to inspect a plugin.
+- Check which plugins the connected server reports as active or failed. Press N or run `/plugins` to inspect the terminal’s own plugin state.
+- Load the OpenDock catalogue on demand and filter the results locally. Offline mode disables catalogue requests.
+- The terminal browser is read-only. Use Desktop to install, update, configure or remove packages.
+
+## 1.2.0 — 12 December 2026
 
 - Discover searches and filters the full ranked catalogue from OpenDock’s public API. Trending remains available separately.
 - Look up plugin details through the public API and try the exact npm version on jsDelivr when npm omits a README.
